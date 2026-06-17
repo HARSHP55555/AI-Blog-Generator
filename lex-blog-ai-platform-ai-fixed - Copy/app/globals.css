@@ -1,0 +1,144 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: #f7f9fb;
+  --foreground: #191c1e;
+  --card: #ffffff;
+  --card-foreground: #191c1e;
+  --popover: #ffffff;
+  --popover-foreground: #191c1e;
+  --primary: #5441dc;
+  --primary-foreground: #ffffff;
+  --secondary: #565e74;
+  --secondary-foreground: #ffffff;
+  --muted: #f2f4f6;
+  --muted-foreground: #474555;
+  --accent: #dae2fd;
+  --accent-foreground: #5c647a;
+  --destructive: #ba1a1a;
+  --destructive-foreground: #ffffff;
+  --border: #c8c4d7;
+  --input: #c8c4d7;
+  --ring: #5441dc;
+  --chart-1: #5441dc;
+  --chart-2: #10b981;
+  --chart-3: #006a48;
+  --chart-4: #6d5df6;
+  --chart-5: #e4dfff;
+  --radius: 0.75rem;
+  --sidebar: #f2f4f6;
+  --sidebar-foreground: #191c1e;
+  --sidebar-primary: #5441dc;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #dae2fd;
+  --sidebar-accent-foreground: #131b2e;
+  --sidebar-border: #c8c4d7;
+  --sidebar-ring: #5441dc;
+}
+
+.dark {
+  --background: #191c1e;
+  --foreground: #f7f9fb;
+  --card: #2d3133;
+  --card-foreground: #f7f9fb;
+  --popover: #2d3133;
+  --popover-foreground: #f7f9fb;
+  --primary: #c6c0ff;
+  --primary-foreground: #150066;
+  --secondary: #bec6e0;
+  --secondary-foreground: #131b2e;
+  --muted: #474555;
+  --muted-foreground: #c8c4d7;
+  --accent: #3f465c;
+  --accent-foreground: #dae2fd;
+  --destructive: #ffdad6;
+  --destructive-foreground: #93000a;
+  --border: #474555;
+  --input: #474555;
+  --ring: #c6c0ff;
+  --sidebar: #191c1e;
+  --sidebar-foreground: #f7f9fb;
+  --sidebar-primary: #c6c0ff;
+  --sidebar-primary-foreground: #150066;
+  --sidebar-accent: #3f465c;
+  --sidebar-accent-foreground: #dae2fd;
+  --sidebar-border: #474555;
+  --sidebar-ring: #c6c0ff;
+}
+
+@theme inline {
+  --font-sans: 'Geist', 'Geist Fallback';
+  --font-mono: 'Geist Mono', 'Geist Mono Fallback';
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* Subtle grid pattern for hero */
+.bg-grid-pattern {
+  background-image: linear-gradient(to right, var(--color-border) 1px, transparent 1px),
+                    linear-gradient(to bottom, var(--color-border) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Tonal layering & Elevation overrides */
+.card-elevation-2 {
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -2px rgba(0, 0, 0, 0.02);
+}
+
+/* Sparkline Animation */
+.dash-anim {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: dash 2s ease-in-out forwards;
+}
+@keyframes dash {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
