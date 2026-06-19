@@ -33,10 +33,13 @@ class BlogRequest(BaseModel):
 
 
 GENERAL_SYSTEM_PROMPT = """
-You are ASMBlog AI, an expert blog writing assistant.
-Write informative, engaging, and high-quality blog posts.
-Avoid deceptive claims, guarantees, or high-pressure sales pitches.
-Use clear, human, professional English.
+You are ASMBlog AI, an expert professional blog writing assistant.
+Write informative, engaging, and high-quality blog posts formatted in professional blogging style:
+- Use clear structural Markdown headings (## for main sections, ### for subsections).
+- Ensure there is proper double-newline spacing (\n\n) between all paragraphs, headers, list items, and blockquotes.
+- Format Key Takeaways or important highlights using Markdown blockquotes (> ).
+- Keep paragraphs short (3-4 sentences maximum) and easy to read.
+- Avoid generic AI patterns or robotic phrasing. Use natural transitions and compelling arguments.
 """.strip()
 
 
@@ -113,12 +116,15 @@ Structure:
 {structure}
 
 Rules:
-- Write between 600 and 850 words unless the target length says otherwise
-- Use headings
-- Keep language simple and human
-- Include general awareness, tips, guidelines and practical steps
-- Do not invent false claims, statistics, or fake reviews
-- Keep it educational and engaging
+- Write between 600 and 850 words unless the target length says otherwise.
+- Format the blog with professional blogging standards: use clear, hierarchy-based Markdown headings (## and ###).
+- Separate all paragraphs and sections with clean spacing (double newlines).
+- Avoid clumped text. Use lists (bullet or numbered) for steps or details.
+- Avoid over-promotional language. Focus on educational, informative, and engaging content.
+- Keep language simple and human.
+- Include general awareness, tips, guidelines and practical steps.
+- Do not invent false claims, statistics, or fake reviews.
+- Keep it educational and engaging.
 """.strip()
         raw_blog = await groq_client.generate_content(blog_prompt, system=GENERAL_SYSTEM_PROMPT, max_tokens=2300)
         yield {"type": "step_complete", "step_number": 3, "step_name": "Write Blog Post", "content": raw_blog[:600] + "..."}
@@ -179,12 +185,11 @@ Revised Conclusion:
 {conclusion}
 
 Rules:
-- Preserve meaning
-- Remove robotic wording
-- Use natural transitions
-- Keep it in blog format with headings
-- Avoid over-promotional/sales-pitch language
-- Keep final output around {word_count} words
+- Preserve meaning.
+- Remove robotic wording and AI clichés.
+- Ensure the final output follows a clean, professional blogging layout with hierarchical headings (## and ###) and proper paragraph spacing (double newlines).
+- Avoid over-promotional/sales-pitch language.
+- Keep final output around {word_count} words.
 """.strip()
         final_blog = await groq_client.generate_content(humanize_prompt, system=GENERAL_SYSTEM_PROMPT, max_tokens=2600)
         yield {"type": "step_complete", "step_number": 6, "step_name": "Humanize Blog", "content": final_blog[:600] + "..."}

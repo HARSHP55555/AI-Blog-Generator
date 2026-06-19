@@ -64,6 +64,92 @@ export function BlogDisplay() {
   // Plagiarism rewrite loading state
   const [rewritingSentence, setRewritingSentence] = useState<string | null>(null);
 
+  // Textarea reference for editor operations
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const applyFormatting = (formatType: 'bold' | 'italic' | 'underline' | 'strikethrough' | 'bullet' | 'ordered' | 'link' | 'image' | 'heading1' | 'heading2' | 'heading3' | 'paragraph' | 'spacing') => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const text = textarea.value;
+    const selectedText = text.substring(start, end);
+
+    let replacement = '';
+    let cursorOffset = 0;
+
+    switch (formatType) {
+      case 'bold':
+        replacement = `**${selectedText || 'bold text'}**`;
+        cursorOffset = selectedText ? 0 : 2;
+        break;
+      case 'italic':
+        replacement = `*${selectedText || 'italic text'}*`;
+        cursorOffset = selectedText ? 0 : 1;
+        break;
+      case 'underline':
+        replacement = `<u>${selectedText || 'underlined text'}</u>`;
+        cursorOffset = selectedText ? 0 : 3;
+        break;
+      case 'strikethrough':
+        replacement = `~~${selectedText || 'strikethrough text'}~~`;
+        cursorOffset = selectedText ? 0 : 2;
+        break;
+      case 'bullet':
+        replacement = `\n- ${selectedText || 'list item'}`;
+        break;
+      case 'ordered':
+        replacement = `\n1. ${selectedText || 'list item'}`;
+        break;
+      case 'link':
+        replacement = `[${selectedText || 'link text'}](https://example.com)`;
+        cursorOffset = selectedText ? 0 : 1;
+        break;
+      case 'image':
+        replacement = `![${selectedText || 'image alt'}](https://example.com/image.png)`;
+        cursorOffset = selectedText ? 0 : 2;
+        break;
+      case 'heading1':
+        replacement = `\n# ${selectedText || 'Heading 1'}\n`;
+        break;
+      case 'heading2':
+        replacement = `\n## ${selectedText || 'Heading 2'}\n`;
+        break;
+      case 'heading3':
+        replacement = `\n### ${selectedText || 'Heading 3'}\n`;
+        break;
+      case 'paragraph':
+        replacement = `\n${selectedText || 'Paragraph text'}\n`;
+        break;
+      case 'spacing':
+        replacement = `\n\n${selectedText}`;
+        break;
+    }
+
+    const newValue = text.substring(0, start) + replacement + text.substring(end);
+    setEditableText(newValue);
+    
+    // Update store
+    setFinalResult({
+      final_blog: newValue,
+      titles: titles || undefined,
+      structure: structure || undefined,
+      metadata: metadata || undefined
+    });
+
+    // Restore focus and selection
+    setTimeout(() => {
+      textarea.focus();
+      if (selectedText) {
+        textarea.setSelectionRange(start, start + replacement.length);
+      } else {
+        const newCursorPos = start + replacement.length - cursorOffset;
+        textarea.setSelectionRange(newCursorPos, newCursorPos);
+      }
+    }, 0);
+  };
+
   const handleRegenerateCover = async () => {
     if (!imagePromptText.trim()) return;
     setIsRegeneratingImage(true);
@@ -120,14 +206,13 @@ export function BlogDisplay() {
   const renderText = (text: string) => {
     let parts: React.ReactNode[] = [text];
     
-
-    
     return parts.map((part, index) => {
       if (typeof part !== 'string') return part;
       
       const elements: React.ReactNode[] = [];
       let lastIndex = 0;
-      const inlineRegex = /(\*\*(.*?)\*\*|\*(.*?)\*|\[(.*?)\]\((.*?)\))/g;
+      // Regex matches: **bold**, __bold__, ~~strike~~, <u>underline</u>, *italic*, _italic_, [link](url)
+      const inlineRegex = /(\*\*(.*?)\*\*|__(.*?)__|~~(.*?)~~|<u>(.*?)<\/u>|\*(.*?)\*|_(.*?)_|\[(.*?)\]\((.*?)\))/g;
       let match;
       let key = 0;
       
@@ -136,23 +221,37 @@ export function BlogDisplay() {
         const matchIndex = match.index;
         
         if (matchIndex > lastIndex) {
-          elements.push(part.substring(lastIndex, matchIndex));
+          const substring = part.substring(lastIndex, matchIndex);
+          // Split by newline to preserve line breaks
+          const subParts = substring.split('\n');
+          subParts.forEach((sp, idx) => {
+            if (idx > 0) elements.push(<br key={`br-${key++}`} />);
+            if (sp) elements.push(sp);
+          });
         }
         
         if (matchText.startsWith('**')) {
           elements.push(<strong key={key++} className="font-bold text-foreground">{match[2]}</strong>);
+        } else if (matchText.startsWith('__')) {
+          elements.push(<strong key={key++} className="font-bold text-foreground">{match[3]}</strong>);
+        } else if (matchText.startsWith('~~')) {
+          elements.push(<del key={key++} className="line-through text-muted-foreground">{match[4]}</del>);
+        } else if (matchText.startsWith('<u>')) {
+          elements.push(<u key={key++} className="underline">{match[5]}</u>);
         } else if (matchText.startsWith('*')) {
-          elements.push(<em key={key++} className="italic">{match[3]}</em>);
+          elements.push(<em key={key++} className="italic">{match[6]}</em>);
+        } else if (matchText.startsWith('_')) {
+          elements.push(<em key={key++} className="italic">{match[7]}</em>);
         } else {
           elements.push(
             <a 
               key={key++} 
-              href={match[5]} 
+              href={match[9]} 
               target="_blank" 
               rel="noreferrer" 
               className="text-primary hover:text-primary/80 underline font-semibold transition-colors"
             >
-              {match[4]}
+              {match[8]}
             </a>
           );
         }
@@ -161,7 +260,12 @@ export function BlogDisplay() {
       }
       
       if (lastIndex < part.length) {
-        elements.push(part.substring(lastIndex));
+        const substring = part.substring(lastIndex);
+        const subParts = substring.split('\n');
+        subParts.forEach((sp, idx) => {
+          if (idx > 0) elements.push(<br key={`br-${key++}`} />);
+          if (sp) elements.push(sp);
+        });
       }
       
       return <span key={index}>{elements}</span>;
@@ -601,20 +705,35 @@ export function BlogDisplay() {
 
               {editorViewMode === 'edit' && (
                 <div className="flex items-center gap-1 animate-in fade-in duration-200">
-                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Paragraph">
-                    <span className="text-xs font-bold flex items-center gap-1">Paragraph <span className="text-[10px]">▼</span></span>
-                  </button>
+                  <div className="relative inline-block text-left">
+                    <select
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          applyFormatting(e.target.value as any);
+                          e.target.value = ""; // reset selection
+                        }
+                      }}
+                      className="bg-transparent border border-border rounded-lg text-xs font-bold text-muted-foreground hover:text-foreground outline-none cursor-pointer p-1.5 w-28"
+                    >
+                      <option value="" disabled selected>Paragraph</option>
+                      <option value="paragraph">Paragraph</option>
+                      <option value="heading1">Heading 1</option>
+                      <option value="heading2">Heading 2</option>
+                      <option value="heading3">Heading 3</option>
+                      <option value="spacing">Line Space</option>
+                    </select>
+                  </div>
                   <div className="w-px h-4 bg-border mx-1"></div>
-                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Bold"><Bold className="h-4 w-4" /></button>
-                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Italic"><Italic className="h-4 w-4" /></button>
-                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Underline"><Underline className="h-4 w-4" /></button>
-                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Strikethrough"><Strikethrough className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => applyFormatting('bold')} className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Bold"><Bold className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => applyFormatting('italic')} className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Italic"><Italic className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => applyFormatting('underline')} className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Underline"><Underline className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => applyFormatting('strikethrough')} className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Strikethrough"><Strikethrough className="h-4 w-4" /></button>
                   <div className="w-px h-4 bg-border mx-1"></div>
-                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Bullet List"><List className="h-4 w-4" /></button>
-                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Numbered List"><ListOrdered className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => applyFormatting('bullet')} className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Bullet List"><List className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => applyFormatting('ordered')} className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Numbered List"><ListOrdered className="h-4 w-4" /></button>
                   <div className="w-px h-4 bg-border mx-1"></div>
-                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Link"><LinkIcon className="h-4 w-4" /></button>
-                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Image"><ImageIcon className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => applyFormatting('link')} className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Link"><LinkIcon className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => applyFormatting('image')} className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Image"><ImageIcon className="h-4 w-4" /></button>
                 </div>
               )}
             </div>
@@ -625,11 +744,12 @@ export function BlogDisplay() {
               </span>
             </div>
           </div>
-
+ 
           {/* Editor/Preview Canvas Body */}
           <div className="flex-1 p-6 overflow-y-auto bg-card select-text">
             {editorViewMode === 'edit' ? (
               <textarea
+                ref={textareaRef}
                 className="w-full h-full resize-none outline-none border-none bg-transparent text-foreground font-mono text-xs leading-relaxed p-2"
                 value={editableText}
                 onChange={handleTextChange}

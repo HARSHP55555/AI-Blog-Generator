@@ -49,7 +49,13 @@ import {
   Circle,
   Info,
   ShieldCheck,
-  GitBranch
+  GitBranch,
+  MousePointerClick,
+  Globe,
+  ShoppingBag,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpRight
 } from 'lucide-react';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8000';
@@ -2056,80 +2062,968 @@ export default function Home() {
         )}
 
         {/* --- MODULE 11: DEEP ANALYTICS --- */}
-        {activeTab === 'analytics' && (
-          <main className="flex-1 p-8 space-y-6 max-w-[1200px] mx-auto w-full">
-            <h2 className="text-2xl font-bold text-foreground">Deep Analytics Workspace</h2>
-            <p className="text-sm text-muted-foreground">Historical charts mapping SEO scores and monthly credits usage.</p>
+        {activeTab === 'analytics' && (() => {
+          const avgSeoScore = blogs.length
+            ? Math.round(blogs.reduce((acc, curr) => acc + curr.seoScore, 0) / blogs.length)
+            : 91;
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
-              {/* Distribution of SEO Scores */}
-              <div className="bg-card border border-border rounded-xl p-6 shadow-sm card-elevation-2">
-                <h3 className="font-bold text-base mb-4 text-foreground">SEO Score Distribution</h3>
-                <div className="space-y-4 mt-2">
-                  <div>
-                    <div className="flex justify-between text-xs font-semibold text-muted-foreground mb-1">
-                      <span>Excellent (90-100)</span>
-                      <span>{blogs.filter(b => b.seoScore >= 90).length} Blogs</span>
-                    </div>
-                    <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-green-500 rounded-full"
-                        style={{ width: `${blogs.length ? (blogs.filter(b => b.seoScore >= 90).length / blogs.length) * 100 : 0}%` }}
-                      ></div>
-                    </div>
-                  </div>
-                  <div>
-                    <div className="flex justify-between text-xs font-semibold text-muted-foreground mb-1">
-                      <span>Good (80-89)</span>
-                      <span>{blogs.filter(b => b.seoScore >= 80 && b.seoScore < 90).length} Blogs</span>
-                    </div>
-                    <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-blue-500 rounded-full"
-                        style={{ width: `${blogs.length ? (blogs.filter(b => b.seoScore >= 80 && b.seoScore < 90).length / blogs.length) * 100 : 0}%` }}
-                      ></div>
-                    </div>
-                  </div>
-                  <div>
-                    <div className="flex justify-between text-xs font-semibold text-muted-foreground mb-1">
-                      <span>Needs Work (Below 80)</span>
-                      <span>{blogs.filter(b => b.seoScore < 80).length} Blogs</span>
-                    </div>
-                    <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-yellow-500 rounded-full"
-                        style={{ width: `${blogs.length ? (blogs.filter(b => b.seoScore < 80).length / blogs.length) * 100 : 0}%` }}
-                      ></div>
-                    </div>
-                  </div>
+          const excellentCount = blogs.filter(b => b.seoScore >= 90).length;
+          const goodCount = blogs.filter(b => b.seoScore >= 80 && b.seoScore < 90).length;
+          const needsWorkCount = blogs.filter(b => b.seoScore < 80).length;
+
+          return (
+            <main className="flex-1 p-8 space-y-8 max-w-[1440px] mx-auto w-full scroll-smooth overflow-y-auto">
+              {/* Header Section */}
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-6 border-b border-border">
+                <div>
+                  <h2 className="text-3xl font-extrabold text-foreground tracking-tight">Analytics Intelligence</h2>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Team performance, publishing channels, client success and SEO insights.
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button className="px-4 py-2 text-xs font-semibold border border-border bg-card text-foreground rounded-lg hover:bg-muted transition-colors flex items-center gap-2">
+                    <Calendar className="h-4 w-4" />
+                    Last 30 Days
+                  </button>
+                  <button 
+                    onClick={() => {
+                      toast.success("Executive PDF report generated and downloaded.");
+                    }}
+                    className="px-4 py-2 text-xs font-semibold bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors shadow-sm"
+                  >
+                    Generate Executive Report
+                  </button>
                 </div>
               </div>
 
-              {/* Monthly token/credits usage */}
-              <div className="bg-card border border-border rounded-xl p-6 shadow-sm card-elevation-2">
-                <h3 className="font-bold text-base mb-4 text-foreground">Monthly Credit Balance Usage</h3>
-                <div className="h-44 flex items-end gap-3 justify-between px-4">
-                  <div className="flex flex-col items-center gap-2 w-full">
-                    <div className="w-full bg-primary/20 h-20 rounded-md"></div>
-                    <span className="text-[10px] font-bold text-muted-foreground uppercase">Mar</span>
-                  </div>
-                  <div className="flex flex-col items-center gap-2 w-full">
-                    <div className="w-full bg-primary/40 h-28 rounded-md"></div>
-                    <span className="text-[10px] font-bold text-muted-foreground uppercase">Apr</span>
-                  </div>
-                  <div className="flex flex-col items-center gap-2 w-full">
-                    <div className="w-full bg-primary/75 h-36 rounded-md"></div>
-                    <span className="text-[10px] font-bold text-muted-foreground uppercase">May</span>
-                  </div>
-                  <div className="flex flex-col items-center gap-2 w-full">
-                    <div className="w-full bg-primary h-[140px] rounded-md"></div>
-                    <span className="text-[10px] font-bold text-muted-foreground uppercase">Jun</span>
+              {/* Section 1: Executive Overview KPIs */}
+              <section className="space-y-4">
+                <div className="flex justify-between items-end">
+                  <div>
+                    <h3 className="text-xl font-bold text-foreground">Executive Overview</h3>
+                    <p className="text-xs text-muted-foreground">Key performance metrics vs. previous period</p>
                   </div>
                 </div>
-              </div>
-            </div>
-          </main>
-        )}
+                
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {/* Organic Traffic */}
+                  <div className="bg-card rounded-xl p-6 border border-border card-elevation-2 relative overflow-hidden group flex flex-col justify-between h-[160px] transition-all hover:scale-[1.01]">
+                    <div className="flex justify-between items-start z-10">
+                      <div>
+                        <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Organic Traffic</p>
+                        <h4 className="text-3xl font-extrabold text-foreground mt-2">142.5k</h4>
+                      </div>
+                      <span className="p-2 bg-primary/10 rounded-lg text-primary">
+                        <TrendingUp className="h-5 w-5" />
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 mt-auto z-10">
+                      <span className="text-xs font-bold text-green-600 flex items-center gap-0.5">
+                        <ArrowUpRight className="h-4 w-4" /> +12.4%
+                      </span>
+                      <span className="text-xs text-muted-foreground">vs last month</span>
+                    </div>
+                    {/* Sparkline SVG */}
+                    <div className="absolute bottom-0 left-0 w-full h-1/2 opacity-25 group-hover:opacity-40 transition-opacity pointer-events-none">
+                      <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 100 100">
+                        <path className="text-primary fill-current" d="M0,100 L0,80 L20,60 L40,70 L60,30 L80,40 L100,10 L100,100 Z"></path>
+                        <path className="text-primary stroke-current" d="M0,80 L20,60 L40,70 L60,30 L80,40 L100,10" fill="none" strokeWidth="2"></path>
+                      </svg>
+                    </div>
+                  </div>
+
+                  {/* Total Clicks */}
+                  <div className="bg-card rounded-xl p-6 border border-border card-elevation-2 relative overflow-hidden group flex flex-col justify-between h-[160px] transition-all hover:scale-[1.01]">
+                    <div className="flex justify-between items-start z-10">
+                      <div>
+                        <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Clicks</p>
+                        <h4 className="text-3xl font-extrabold text-foreground mt-2">84.2k</h4>
+                      </div>
+                      <span className="p-2 bg-primary/10 rounded-lg text-primary">
+                        <MousePointerClick className="h-5 w-5" />
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 mt-auto z-10">
+                      <span className="text-xs font-bold text-green-600 flex items-center gap-0.5">
+                        <ArrowUpRight className="h-4 w-4" /> +8.1%
+                      </span>
+                      <span className="text-xs text-muted-foreground">vs last month</span>
+                    </div>
+                    {/* Sparkline SVG */}
+                    <div className="absolute bottom-0 left-0 w-full h-1/2 opacity-25 group-hover:opacity-40 transition-opacity pointer-events-none">
+                      <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 100 100">
+                        <path className="text-primary fill-current" d="M0,100 L0,90 L20,70 L40,80 L60,40 L80,30 L100,20 L100,100 Z"></path>
+                        <path className="text-primary stroke-current" d="M0,90 L20,70 L40,80 L60,40 L80,30 L100,20" fill="none" strokeWidth="2"></path>
+                      </svg>
+                    </div>
+                  </div>
+
+                  {/* Impressions */}
+                  <div className="bg-card rounded-xl p-6 border border-border card-elevation-2 relative overflow-hidden group flex flex-col justify-between h-[160px] transition-all hover:scale-[1.01]">
+                    <div className="flex justify-between items-start z-10">
+                      <div>
+                        <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Impressions</p>
+                        <h4 className="text-3xl font-extrabold text-foreground mt-2">1.2M</h4>
+                      </div>
+                      <span className="p-2 bg-primary/10 rounded-lg text-primary">
+                        <Eye className="h-5 w-5" />
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 mt-auto z-10">
+                      <span className="text-xs font-bold text-green-600 flex items-center gap-0.5">
+                        <ArrowUpRight className="h-4 w-4" /> +24.5%
+                      </span>
+                      <span className="text-xs text-muted-foreground">vs last month</span>
+                    </div>
+                    {/* Sparkline SVG */}
+                    <div className="absolute bottom-0 left-0 w-full h-1/2 opacity-25 group-hover:opacity-40 transition-opacity pointer-events-none">
+                      <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 100 100">
+                        <path className="text-primary fill-current" d="M0,100 L0,60 L20,70 L40,40 L60,50 L80,20 L100,10 L100,100 Z"></path>
+                        <path className="text-primary stroke-current" d="M0,60 L20,70 L40,40 L60,50 L80,20 L100,10" fill="none" strokeWidth="2"></path>
+                      </svg>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Section 2: Traffic & SEO Health */}
+              <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* Traffic Overview Chart */}
+                <div className="lg:col-span-8 bg-card rounded-xl border border-border card-elevation-2 p-6 flex flex-col h-[400px]">
+                  <div className="flex justify-between items-center mb-6">
+                    <div>
+                      <h3 className="text-lg font-bold text-foreground">Traffic Overview</h3>
+                      <p className="text-xs text-muted-foreground">Organic vs Direct monthly sessions</p>
+                    </div>
+                    <div className="flex gap-4">
+                      <div className="flex items-center gap-2">
+                        <div className="w-3 h-3 rounded-full bg-primary"></div>
+                        <span className="text-xs text-muted-foreground font-medium">Organic</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="w-3 h-3 rounded-full bg-emerald-400"></div>
+                        <span className="text-xs text-muted-foreground font-medium">Direct</span>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div className="flex-1 relative w-full rounded-lg overflow-hidden border border-border/20 bg-muted/10 p-4">
+                    <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 1000 300">
+                      {/* Grid Lines */}
+                      <line x1="0" y1="50" x2="1000" y2="50" stroke="var(--border)" strokeWidth="0.5" strokeOpacity="0.3" />
+                      <line x1="0" y1="125" x2="1000" y2="125" stroke="var(--border)" strokeWidth="0.5" strokeOpacity="0.3" />
+                      <line x1="0" y1="200" x2="1000" y2="200" stroke="var(--border)" strokeWidth="0.5" strokeOpacity="0.3" />
+                      <line x1="0" y1="275" x2="1000" y2="275" stroke="var(--border)" strokeWidth="0.5" strokeOpacity="0.3" />
+                      
+                      {/* Gradients */}
+                      <defs>
+                        <linearGradient id="organicGrad" x1="0%" x2="0%" y1="0%" y2="100%">
+                          <stop offset="0%" stopColor="#5441dc" stopOpacity="0.3" />
+                          <stop offset="100%" stopColor="#5441dc" stopOpacity="0" />
+                        </linearGradient>
+                        <linearGradient id="directGrad" x1="0%" x2="0%" y1="0%" y2="100%">
+                          <stop offset="0%" stopColor="#34d399" stopOpacity="0.15" />
+                          <stop offset="100%" stopColor="#34d399" stopOpacity="0" />
+                        </linearGradient>
+                      </defs>
+
+                      {/* Area Paths */}
+                      <path d="M0,250 C100,200 200,260 300,160 C400,90 500,210 600,110 C700,30 800,140 900,60 L1000,90 L1000,300 L0,300 Z" fill="url(#organicGrad)"></path>
+                      <path d="M0,270 C150,250 250,280 350,220 C450,150 550,240 650,170 C750,100 850,180 950,110 L1000,130 L1000,300 L0,300 Z" fill="url(#directGrad)"></path>
+
+                      {/* Line Paths */}
+                      <path d="M0,250 C100,200 200,260 300,160 C400,90 500,210 600,110 C700,30 800,140 900,60 L1000,90" fill="none" stroke="#5441dc" strokeWidth="3"></path>
+                      <path d="M0,270 C150,250 250,280 350,220 C450,150 550,240 650,170 C750,100 850,180 950,110 L1000,130" fill="none" stroke="#34d399" strokeDasharray="5,5" strokeWidth="2.5"></path>
+                    </svg>
+                  </div>
+                </div>
+
+                {/* Overall SEO Health Card */}
+                <div className="lg:col-span-4 bg-card rounded-xl border border-border card-elevation-2 p-6 flex flex-col justify-between h-[400px]">
+                  <div>
+                    <h3 className="text-lg font-bold text-foreground">Overall SEO Health</h3>
+                    <p className="text-xs text-muted-foreground">Aggregated optimization status</p>
+                  </div>
+
+                  <div className="flex items-center justify-center my-4">
+                    <div className="relative w-32 h-32 flex items-center justify-center">
+                      {/* SVG Gauge */}
+                      <svg className="w-full h-full transform -rotate-90">
+                        <circle cx="64" cy="64" r="50" stroke="var(--border)" strokeWidth="8" strokeOpacity="0.2" fill="transparent" />
+                        <circle 
+                          cx="64" 
+                          cy="64" 
+                          r="50" 
+                          stroke="#22c55e" 
+                          strokeWidth="8" 
+                          fill="transparent" 
+                          strokeDasharray={2 * Math.PI * 50} 
+                          strokeDashoffset={2 * Math.PI * 50 * (1 - avgSeoScore / 100)} 
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                      <div className="absolute flex flex-col items-center justify-center">
+                        <span className="text-3xl font-extrabold text-foreground">{avgSeoScore}</span>
+                        <span className="text-[10px] font-bold text-green-500 uppercase">
+                          {avgSeoScore >= 90 ? 'Excellent' : avgSeoScore >= 80 ? 'Good' : 'Needs Work'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    <div>
+                      <div className="flex justify-between mb-1">
+                        <span className="text-xs font-semibold text-muted-foreground">Keyword Coverage</span>
+                        <span className="text-xs font-bold text-foreground">88%</span>
+                      </div>
+                      <div className="w-full bg-muted rounded-full h-1.5">
+                        <div className="bg-primary h-1.5 rounded-full" style={{ width: '88%' }}></div>
+                      </div>
+                    </div>
+                    <div>
+                      <div className="flex justify-between mb-1">
+                        <span className="text-xs font-semibold text-muted-foreground">Readability</span>
+                        <span className="text-xs font-bold text-foreground">94%</span>
+                      </div>
+                      <div className="w-full bg-muted rounded-full h-1.5">
+                        <div className="bg-green-500 h-1.5 rounded-full" style={{ width: '94%' }}></div>
+                      </div>
+                    </div>
+                    <div>
+                      <div className="flex justify-between mb-1">
+                        <span className="text-xs font-semibold text-muted-foreground">Internal Linking</span>
+                        <span className="text-xs font-bold text-foreground">76%</span>
+                      </div>
+                      <div className="w-full bg-muted rounded-full h-1.5">
+                        <div className="bg-yellow-500 h-1.5 rounded-full" style={{ width: '76%' }}></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Section 3: Content Intelligence */}
+              <section className="space-y-4">
+                <h3 className="text-xl font-bold text-foreground">Content Intelligence</h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {/* Top Performing Card */}
+                  <div className="col-span-1 md:col-span-2 bg-primary text-primary-foreground rounded-xl p-6 shadow-md relative overflow-hidden flex flex-col justify-between min-h-[220px]">
+                    <div className="absolute right-0 top-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/4 pointer-events-none"></div>
+                    <div className="z-10">
+                      <span className="px-2.5 py-1 bg-white/20 rounded-full text-xs font-semibold inline-block mb-3">
+                        Top Performing
+                      </span>
+                      <h4 className="text-2xl font-bold tracking-tight">AI Tools For Lawyers: 2024 Guide</h4>
+                      <p className="text-sm text-primary-foreground/80 mt-2 max-w-lg leading-relaxed">
+                        This cornerstone content continues to drive highly qualified leads and dominates search engine results page (SERP) positions.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-3 gap-4 z-10 border-t border-white/20 pt-4 mt-6">
+                      <div>
+                        <p className="text-[10px] text-primary-foreground/70 uppercase font-bold">Traffic</p>
+                        <p className="text-lg font-bold">12,400</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-primary-foreground/70 uppercase font-bold">Leads</p>
+                        <p className="text-lg font-bold">48</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-primary-foreground/70 uppercase font-bold">ROI</p>
+                        <p className="text-lg font-bold text-emerald-300">320%</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Rising Star Card */}
+                  <div className="bg-card rounded-xl border border-border card-elevation-2 p-6 flex flex-col justify-between">
+                    <div>
+                      <div className="flex justify-between items-start mb-3">
+                        <span className="px-2 py-0.5 bg-muted text-muted-foreground rounded text-xs font-semibold">
+                          Rising Star
+                        </span>
+                        <Zap className="h-5 w-5 text-primary fill-current" />
+                      </div>
+                      <h5 className="text-base font-bold text-foreground line-clamp-2">
+                        Contract Review Automation ROI
+                      </h5>
+                      <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
+                        Rapid growth in traffic and user session depth over the past week.
+                      </p>
+                    </div>
+                    <div className="space-y-2.5 border-t border-border/30 pt-4 mt-6">
+                      <div className="flex justify-between items-center text-sm">
+                        <span className="text-xs text-muted-foreground">Traffic</span>
+                        <span className="font-semibold text-foreground">
+                          3,240 <span className="text-green-500 font-bold ml-1">↑42%</span>
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center text-sm">
+                        <span className="text-xs text-muted-foreground">Leads</span>
+                        <span className="font-semibold text-foreground">12</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Section 4: Keyword Intelligence */}
+              <section className="space-y-4">
+                <div>
+                  <h3 className="text-xl font-bold text-foreground">Keyword Intelligence</h3>
+                  <p className="text-xs text-muted-foreground">Real-time keyword ranks and search intent difficulty</p>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {/* Keyword Card 1 */}
+                  <div className="bg-card rounded-xl p-6 border border-border card-elevation-2 flex flex-col justify-between relative overflow-hidden group">
+                    <div className="flex justify-between items-start mb-4">
+                      <div>
+                        <h4 className="text-base font-bold text-foreground">AI Contract Review</h4>
+                        <span className="text-xs font-semibold text-green-500 flex items-center mt-1 gap-0.5">
+                          <ArrowUp className="h-3.5 w-3.5" /> +3 positions
+                        </span>
+                      </div>
+                      <div className="bg-primary/10 text-primary px-2.5 py-1 rounded-lg font-extrabold text-base">
+                        #1
+                      </div>
+                    </div>
+                    <div className="h-12 my-2 opacity-30">
+                      <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+                        <path className="text-primary fill-none stroke-current" d="M0,35 L20,38 L40,20 L60,25 L80,10 L100,5" strokeWidth="2.5"></path>
+                      </svg>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 pt-4 border-t border-border/30 text-xs">
+                      <div>
+                        <p className="text-[10px] text-muted-foreground uppercase font-bold">Volume</p>
+                        <p className="font-bold text-foreground mt-0.5">12.5k</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-muted-foreground uppercase font-bold">Traffic</p>
+                        <p className="font-bold text-foreground mt-0.5">2.4k</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-muted-foreground uppercase font-bold">Difficulty</p>
+                        <div className="w-full bg-muted rounded-full h-1.5 mt-1">
+                          <div className="bg-yellow-500 h-1.5 rounded-full" style={{ width: '65%' }}></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Keyword Card 2 */}
+                  <div className="bg-card rounded-xl p-6 border border-border card-elevation-2 flex flex-col justify-between relative overflow-hidden group">
+                    <div className="flex justify-between items-start mb-4">
+                      <div>
+                        <h4 className="text-base font-bold text-foreground">AI Tools For Lawyers</h4>
+                        <span className="text-xs font-semibold text-green-500 flex items-center mt-1 gap-0.5">
+                          <ArrowUp className="h-3.5 w-3.5" /> +1 position
+                        </span>
+                      </div>
+                      <div className="bg-primary/10 text-primary px-2.5 py-1 rounded-lg font-extrabold text-base">
+                        #3
+                      </div>
+                    </div>
+                    <div className="h-12 my-2 opacity-30">
+                      <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+                        <path className="text-primary fill-none stroke-current" d="M0,35 L20,30 L40,32 L60,20 L80,15 L100,12" strokeWidth="2.5"></path>
+                      </svg>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 pt-4 border-t border-border/30 text-xs">
+                      <div>
+                        <p className="text-[10px] text-muted-foreground uppercase font-bold">Volume</p>
+                        <p className="font-bold text-foreground mt-0.5">8.2k</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-muted-foreground uppercase font-bold">Traffic</p>
+                        <p className="font-bold text-foreground mt-0.5">1.1k</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-muted-foreground uppercase font-bold">Difficulty</p>
+                        <div className="w-full bg-muted rounded-full h-1.5 mt-1">
+                          <div className="bg-green-500 h-1.5 rounded-full" style={{ width: '42%' }}></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Keyword Card 3 */}
+                  <div className="bg-card rounded-xl p-6 border border-border card-elevation-2 flex flex-col justify-between relative overflow-hidden group">
+                    <div className="flex justify-between items-start mb-4">
+                      <div>
+                        <h4 className="text-base font-bold text-foreground">Legal AI Software</h4>
+                        <span className="text-xs font-semibold text-green-500 flex items-center mt-1 gap-0.5">
+                          <ArrowUp className="h-3.5 w-3.5" /> +5 positions
+                        </span>
+                      </div>
+                      <div className="bg-primary/10 text-primary px-2.5 py-1 rounded-lg font-extrabold text-base">
+                        #7
+                      </div>
+                    </div>
+                    <div className="h-12 my-2 opacity-30">
+                      <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+                        <path className="text-primary fill-none stroke-current" d="M0,38 L20,35 L40,30 L60,28 L80,20 L100,15" strokeWidth="2.5"></path>
+                      </svg>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 pt-4 border-t border-border/30 text-xs">
+                      <div>
+                        <p className="text-[10px] text-muted-foreground uppercase font-bold">Volume</p>
+                        <p className="font-bold text-foreground mt-0.5">15.4k</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-muted-foreground uppercase font-bold">Traffic</p>
+                        <p className="font-bold text-foreground mt-0.5">850</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-muted-foreground uppercase font-bold">Difficulty</p>
+                        <div className="w-full bg-muted rounded-full h-1.5 mt-1">
+                          <div className="bg-destructive h-1.5 rounded-full" style={{ width: '82%' }}></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Section 5: Conversion Funnel */}
+              <section className="space-y-4">
+                <h3 className="text-xl font-bold text-foreground">Conversion Funnel</h3>
+                <div className="bg-card rounded-xl border border-border card-elevation-2 p-8">
+                  <div className="flex flex-col md:flex-row items-center justify-between w-full relative">
+                    {/* Connecting Line Background */}
+                    <div className="hidden md:block absolute top-1/2 left-0 w-full h-1 bg-muted -translate-y-1/2 z-0"></div>
+                    
+                    {/* Funnel Step 1 */}
+                    <div className="flex flex-col items-center bg-card z-10 px-4 md:px-0 w-full md:w-auto mb-6 md:mb-0">
+                      <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-3 border-4 border-card shadow-sm">
+                        <Eye className="h-7 w-7 text-primary" />
+                      </div>
+                      <h5 className="text-lg font-bold text-foreground text-center">1.2M</h5>
+                      <p className="text-[10px] font-bold text-muted-foreground uppercase">Impressions</p>
+                    </div>
+
+                    <div className="text-primary font-semibold text-xs bg-primary/10 px-3 py-1 rounded-full z-10 hidden md:block border border-card shadow-sm">
+                      7% CTR
+                    </div>
+
+                    {/* Funnel Step 2 */}
+                    <div className="flex flex-col items-center bg-card z-10 px-4 md:px-0 w-full md:w-auto mb-6 md:mb-0">
+                      <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-3 border-4 border-card shadow-sm">
+                        <MousePointerClick className="h-7 w-7 text-primary" />
+                      </div>
+                      <h5 className="text-lg font-bold text-foreground text-center">84.2k</h5>
+                      <p className="text-[10px] font-bold text-muted-foreground uppercase">Clicks</p>
+                    </div>
+
+                    <div className="text-primary font-semibold text-xs bg-primary/10 px-3 py-1 rounded-full z-10 hidden md:block border border-card shadow-sm">
+                      45% Bounce
+                    </div>
+
+                    {/* Funnel Step 3 */}
+                    <div className="flex flex-col items-center bg-card z-10 px-4 md:px-0 w-full md:w-auto mb-6 md:mb-0">
+                      <div className="w-16 h-16 rounded-full bg-primary/20 flex items-center justify-center mb-3 border-4 border-card shadow-sm">
+                        <Users className="h-7 w-7 text-primary" />
+                      </div>
+                      <h5 className="text-lg font-bold text-foreground text-center">46.3k</h5>
+                      <p className="text-[10px] font-bold text-muted-foreground uppercase">Visitors</p>
+                    </div>
+
+                    <div className="text-primary font-semibold text-xs bg-primary/10 px-3 py-1 rounded-full z-10 hidden md:block border border-card shadow-sm">
+                      2.1% Conv.
+                    </div>
+
+                    {/* Funnel Step 4 */}
+                    <div className="flex flex-col items-center bg-card z-10 px-4 md:px-0 w-full md:w-auto">
+                      <div className="w-16 h-16 rounded-full bg-primary flex items-center justify-center mb-3 border-4 border-card shadow-md shadow-primary/20">
+                        <Star className="h-7 w-7 text-primary-foreground fill-current" />
+                      </div>
+                      <h5 className="text-lg font-bold text-foreground text-center">972</h5>
+                      <p className="text-[10px] font-bold text-muted-foreground uppercase">Leads</p>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Section 6: Competitor Intelligence */}
+              <section className="grid grid-cols-1 md:grid-cols-12 gap-6">
+                {/* Competitor Overview */}
+                <div className="md:col-span-8 bg-card rounded-xl border border-border card-elevation-2 p-6">
+                  <div>
+                    <h3 className="text-lg font-bold text-foreground">Competitor Intelligence</h3>
+                    <p className="text-xs text-muted-foreground">Benchmark vs top competitors in Legal Tech space</p>
+                  </div>
+                  
+                  <div className="space-y-6 mt-6">
+                    {/* SOV */}
+                    <div>
+                      <div className="flex justify-between mb-3">
+                        <span className="text-xs font-bold text-foreground uppercase tracking-wider">Share of Voice (Traffic)</span>
+                      </div>
+                      <div className="space-y-3">
+                        <div className="flex items-center gap-4">
+                          <div className="w-24 text-xs font-semibold text-muted-foreground text-right">LexBlog AI</div>
+                          <div className="flex-1 h-5 bg-muted rounded-md overflow-hidden relative group">
+                            <div className="h-full bg-primary rounded-md transition-all w-[65%]"></div>
+                            <span className="absolute inset-y-0 right-2 flex items-center text-[10px] font-bold text-foreground/80">65%</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <div className="w-24 text-xs font-semibold text-muted-foreground text-right">LegalZoom</div>
+                          <div className="flex-1 h-5 bg-muted rounded-md overflow-hidden relative group">
+                            <div className="h-full bg-muted-foreground/35 rounded-md w-[85%]"></div>
+                            <span className="absolute inset-y-0 right-2 flex items-center text-[10px] font-bold text-foreground/80">85%</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <div className="w-24 text-xs font-semibold text-muted-foreground text-right">Clio</div>
+                          <div className="flex-1 h-5 bg-muted rounded-md overflow-hidden relative group">
+                            <div className="h-full bg-muted-foreground/35 rounded-md w-[45%]"></div>
+                            <span className="absolute inset-y-0 right-2 flex items-center text-[10px] font-bold text-foreground/80">45%</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Rankings */}
+                    <div className="pt-6 border-t border-border/30">
+                      <div className="flex justify-between mb-3">
+                        <span className="text-xs font-bold text-foreground uppercase tracking-wider">Top 10 Keyword Rankings</span>
+                      </div>
+                      <div className="space-y-3">
+                        <div className="flex items-center gap-4">
+                          <div className="w-24 text-xs font-semibold text-muted-foreground text-right">LexBlog AI</div>
+                          <div className="flex-1 h-5 bg-muted rounded-md overflow-hidden relative group">
+                            <div className="h-full bg-green-500 rounded-md w-[42%]"></div>
+                            <span className="absolute inset-y-0 right-2 flex items-center text-[10px] font-bold text-foreground/80">42 keywords</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <div className="w-24 text-xs font-semibold text-muted-foreground text-right">LegalZoom</div>
+                          <div className="flex-1 h-5 bg-muted rounded-md overflow-hidden relative group">
+                            <div className="h-full bg-muted-foreground/35 rounded-md w-[78%]"></div>
+                            <span className="absolute inset-y-0 right-2 flex items-center text-[10px] font-bold text-foreground/80">78 keywords</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Business Impact Widget */}
+                <div className="md:col-span-4 bg-muted/40 rounded-2xl p-6 border border-border relative overflow-hidden flex flex-col justify-between min-h-[300px]">
+                  <div className="absolute -right-20 -top-20 w-[400px] h-[400px] bg-primary/5 rounded-full blur-3xl pointer-events-none"></div>
+                  <div className="relative z-10 flex flex-col h-full justify-between gap-6">
+                    <div>
+                      <h3 className="text-lg font-bold text-foreground">Business Impact</h3>
+                      <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                        Direct revenue attribution from organic content efforts over the last quarter.
+                      </p>
+                    </div>
+
+                    <div className="space-y-4">
+                      <div>
+                        <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">Pipeline Generated</p>
+                        <h4 className="text-3xl font-extrabold text-primary mt-1">$1.2M</h4>
+                      </div>
+                      <div className="h-px bg-border/40"></div>
+                      <div>
+                        <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">Cost Per Lead (CPL)</p>
+                        <h4 className="text-xl font-bold text-foreground mt-1">
+                          $42.50 <span className="text-xs text-green-500 font-bold ml-1">↓ 12%</span>
+                        </h4>
+                      </div>
+                    </div>
+
+                    <button 
+                      onClick={() => toast.success("PDF report generated successfully.")}
+                      className="w-full py-2.5 bg-primary text-primary-foreground font-semibold text-xs rounded-xl hover:bg-primary/95 transition-colors shadow-sm"
+                    >
+                      Export PDF Executive Summary
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              {/* Section 7: Publishing Analytics */}
+              <section className="space-y-4">
+                <div>
+                  <h3 className="text-xl font-bold text-foreground">Publishing Analytics</h3>
+                  <p className="text-xs text-muted-foreground">Monitor and manage multi-platform content distribution</p>
+                </div>
+                
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                  {/* WordPress */}
+                  <div className="bg-card rounded-xl border border-border card-elevation-2 p-5 hover:bg-muted/10 transition-colors flex flex-col justify-between">
+                    <div className="flex justify-between items-start mb-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
+                          <Globe className="h-5 w-5" />
+                        </div>
+                        <span className="text-base font-bold text-foreground">WordPress</span>
+                      </div>
+                      <span className="px-2 py-0.5 bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 rounded text-[10px] font-bold">
+                        Connected
+                      </span>
+                    </div>
+                    <div className="space-y-4">
+                      <div className="flex justify-between items-end">
+                        <div>
+                          <p className="text-[10px] text-muted-foreground uppercase font-bold">Blogs</p>
+                          <p className="text-lg font-bold text-foreground">142</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[10px] text-muted-foreground uppercase font-bold">Traffic</p>
+                          <p className="text-sm font-bold text-primary">18.4K</p>
+                        </div>
+                      </div>
+                      <div>
+                        <div className="flex justify-between mb-1 text-[11px] font-medium text-muted-foreground">
+                          <span>Success Rate</span>
+                          <span>99.2%</span>
+                        </div>
+                        <div className="w-full bg-muted rounded-full h-1">
+                          <div className="bg-green-500 h-1 rounded-full" style={{ width: '99.2%' }}></div>
+                        </div>
+                      </div>
+                      <div className="flex justify-between pt-3 border-t border-border/30 text-[10px] text-muted-foreground font-medium">
+                        <div className="flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5" />
+                          <span>12 Scheduled</span>
+                        </div>
+                        <span>2m ago</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Webflow */}
+                  <div className="bg-card rounded-xl border border-border card-elevation-2 p-5 hover:bg-muted/10 transition-colors flex flex-col justify-between">
+                    <div className="flex justify-between items-start mb-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
+                          <Globe className="h-5 w-5" />
+                        </div>
+                        <span className="text-base font-bold text-foreground">Webflow</span>
+                      </div>
+                      <span className="px-2 py-0.5 bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 rounded text-[10px] font-bold">
+                        Active
+                      </span>
+                    </div>
+                    <div className="space-y-4">
+                      <div className="flex justify-between items-end">
+                        <div>
+                          <p className="text-[10px] text-muted-foreground uppercase font-bold">Blogs</p>
+                          <p className="text-lg font-bold text-foreground">86</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[10px] text-muted-foreground uppercase font-bold">Traffic</p>
+                          <p className="text-sm font-bold text-primary">12.1K</p>
+                        </div>
+                      </div>
+                      <div>
+                        <div className="flex justify-between mb-1 text-[11px] font-medium text-muted-foreground">
+                          <span>Success Rate</span>
+                          <span>100%</span>
+                        </div>
+                        <div className="w-full bg-muted rounded-full h-1">
+                          <div className="bg-green-500 h-1 rounded-full" style={{ width: '100%' }}></div>
+                        </div>
+                      </div>
+                      <div className="flex justify-between pt-3 border-t border-border/30 text-[10px] text-muted-foreground font-medium">
+                        <div className="flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5" />
+                          <span>5 Scheduled</span>
+                        </div>
+                        <span>15m ago</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Shopify */}
+                  <div className="bg-card rounded-xl border border-border card-elevation-2 p-5 hover:bg-muted/10 transition-colors flex flex-col justify-between">
+                    <div className="flex justify-between items-start mb-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
+                          <ShoppingBag className="h-5 w-5" />
+                        </div>
+                        <span className="text-base font-bold text-foreground">Shopify</span>
+                      </div>
+                      <span className="px-2 py-0.5 bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 rounded text-[10px] font-bold">
+                        Connected
+                      </span>
+                    </div>
+                    <div className="space-y-4">
+                      <div className="flex justify-between items-end">
+                        <div>
+                          <p className="text-[10px] text-muted-foreground uppercase font-bold">Blogs</p>
+                          <p className="text-lg font-bold text-foreground">54</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[10px] text-muted-foreground uppercase font-bold">Traffic</p>
+                          <p className="text-sm font-bold text-primary">6.8K</p>
+                        </div>
+                      </div>
+                      <div>
+                        <div className="flex justify-between mb-1 text-[11px] font-medium text-muted-foreground">
+                          <span>Success Rate</span>
+                          <span>98.5%</span>
+                        </div>
+                        <div className="w-full bg-muted rounded-full h-1">
+                          <div className="bg-green-500 h-1 rounded-full" style={{ width: '98.5%' }}></div>
+                        </div>
+                      </div>
+                      <div className="flex justify-between pt-3 border-t border-border/30 text-[10px] text-muted-foreground font-medium">
+                        <div className="flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5" />
+                          <span>8 Scheduled</span>
+                        </div>
+                        <span>1h ago</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Ghost */}
+                  <div className="bg-card rounded-xl border border-border card-elevation-2 p-5 hover:bg-muted/10 transition-colors flex flex-col justify-between">
+                    <div className="flex justify-between items-start mb-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
+                          <PenTool className="h-5 w-5" />
+                        </div>
+                        <span className="text-base font-bold text-foreground">Ghost</span>
+                      </div>
+                      <span className="px-2 py-0.5 bg-muted text-muted-foreground rounded text-[10px] font-bold">
+                        Standby
+                      </span>
+                    </div>
+                    <div className="space-y-4">
+                      <div className="flex justify-between items-end">
+                        <div>
+                          <p className="text-[10px] text-muted-foreground uppercase font-bold">Blogs</p>
+                          <p className="text-lg font-bold text-foreground">31</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[10px] text-muted-foreground uppercase font-bold">Traffic</p>
+                          <p className="text-sm font-bold text-primary">4.2K</p>
+                        </div>
+                      </div>
+                      <div>
+                        <div className="flex justify-between mb-1 text-[11px] font-medium text-muted-foreground">
+                          <span>Success Rate</span>
+                          <span>97.8%</span>
+                        </div>
+                        <div className="w-full bg-muted rounded-full h-1">
+                          <div className="bg-yellow-500 h-1 rounded-full" style={{ width: '97.8%' }}></div>
+                        </div>
+                      </div>
+                      <div className="flex justify-between pt-3 border-t border-border/30 text-[10px] text-muted-foreground font-medium">
+                        <div className="flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5" />
+                          <span>0 Scheduled</span>
+                        </div>
+                        <span>3h ago</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Section 8: Team & Client Performance */}
+              <section className="space-y-4">
+                <div className="flex justify-between items-end">
+                  <div>
+                    <h3 className="text-xl font-bold text-foreground">Team & Client Performance</h3>
+                    <p className="text-xs text-muted-foreground">Internal productivity metrics vs managed client portfolio growth</p>
+                  </div>
+                </div>
+                
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Team Performance Column */}
+                  <div className="bg-card border border-border rounded-xl card-elevation-2 p-6 flex flex-col justify-between">
+                    <div>
+                      <div className="mb-4">
+                        <h4 className="text-lg font-bold text-foreground">Team Performance</h4>
+                        <p className="text-xs text-muted-foreground">Track productivity and content output across team members.</p>
+                      </div>
+                      
+                      <div className="grid grid-cols-4 gap-4 mb-6">
+                        <div className="p-3 bg-muted/40 rounded-lg">
+                          <p className="text-[10px] text-muted-foreground uppercase font-bold">Members</p>
+                          <p className="text-base font-bold text-foreground mt-0.5">12</p>
+                        </div>
+                        <div className="p-3 bg-muted/40 rounded-lg">
+                          <p className="text-[10px] text-muted-foreground uppercase font-bold">Blogs</p>
+                          <p className="text-base font-bold text-foreground mt-0.5">248</p>
+                        </div>
+                        <div className="p-3 bg-muted/40 rounded-lg">
+                          <p className="text-[10px] text-muted-foreground uppercase font-bold">Avg SEO</p>
+                          <p className="text-base font-bold text-foreground mt-0.5">91</p>
+                        </div>
+                        <div className="p-3 bg-muted/40 rounded-lg">
+                          <p className="text-[10px] text-muted-foreground uppercase font-bold">Growth</p>
+                          <p className="text-base font-bold text-green-500 mt-0.5">+18%</p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-4">
+                        {/* Sarah Adams */}
+                        <div className="flex items-center gap-4 p-4 rounded-xl border border-border/40 hover:bg-muted/10 transition-colors">
+                          <div className="relative">
+                            <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary text-sm">
+                              SA
+                            </div>
+                            <span className="absolute -top-1.5 -right-1.5 text-base">🏆</span>
+                          </div>
+                          <div className="flex-1">
+                            <div className="flex justify-between items-start">
+                              <div>
+                                <h5 className="text-sm font-bold text-foreground">Sarah Adams</h5>
+                                <p className="text-xs text-muted-foreground">Content Lead</p>
+                              </div>
+                              <div className="text-right">
+                                <p className="text-xs font-bold text-primary">128% Prod.</p>
+                                <p className="text-[10px] text-muted-foreground">128 Blogs</p>
+                              </div>
+                            </div>
+                            <div className="mt-2 w-full bg-muted rounded-full h-1">
+                              <div className="bg-primary h-1 rounded-full" style={{ width: '92%' }}></div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* James Miller */}
+                        <div className="flex items-center gap-4 p-4 rounded-xl border border-border/40 hover:bg-muted/10 transition-colors">
+                          <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center font-bold text-muted-foreground text-sm">
+                            JM
+                          </div>
+                          <div className="flex-1">
+                            <div className="flex justify-between items-start">
+                              <div>
+                                <h5 className="text-sm font-bold text-foreground">James Miller</h5>
+                                <p className="text-xs text-muted-foreground">Senior Writer</p>
+                              </div>
+                              <div className="text-right">
+                                <p className="text-xs font-bold text-foreground">105% Prod.</p>
+                                <p className="text-[10px] text-muted-foreground">84 Blogs</p>
+                              </div>
+                            </div>
+                            <div className="mt-2 w-full bg-muted rounded-full h-1">
+                              <div className="bg-green-500 h-1 rounded-full" style={{ width: '85%' }}></div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button 
+                      onClick={() => toast.info("Opening full team workspace roster...")}
+                      className="w-full mt-6 py-2.5 rounded-lg border border-border text-foreground font-semibold text-xs hover:bg-muted transition-colors"
+                    >
+                      View Full Team Analytics
+                    </button>
+                  </div>
+
+                  {/* Client Performance Column */}
+                  <div className="bg-card border border-border rounded-xl card-elevation-2 p-6 flex flex-col justify-between">
+                    <div>
+                      <div className="mb-4">
+                        <h4 className="text-lg font-bold text-foreground">Client Performance</h4>
+                        <p className="text-xs text-muted-foreground">Monitor growth and ROI across managed client accounts.</p>
+                      </div>
+
+                      <div className="grid grid-cols-4 gap-4 mb-6">
+                        <div className="p-3 bg-muted/40 rounded-lg">
+                          <p className="text-[10px] text-muted-foreground uppercase font-bold">Clients</p>
+                          <p className="text-base font-bold text-foreground mt-0.5">24</p>
+                        </div>
+                        <div className="p-3 bg-muted/40 rounded-lg">
+                          <p className="text-[10px] text-muted-foreground uppercase font-bold">Traffic</p>
+                          <p className="text-base font-bold text-foreground mt-0.5">485K</p>
+                        </div>
+                        <div className="p-3 bg-muted/40 rounded-lg">
+                          <p className="text-[10px] text-muted-foreground uppercase font-bold">Leads</p>
+                          <p className="text-base font-bold text-foreground mt-0.5">3.2k</p>
+                        </div>
+                        <div className="p-3 bg-muted/40 rounded-lg">
+                          <p className="text-[10px] text-muted-foreground uppercase font-bold">Avg ROI</p>
+                          <p className="text-base font-bold text-primary mt-0.5">312%</p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {/* TechNova */}
+                        <div className="p-4 rounded-xl border border-border/40 hover:border-primary/40 transition-all">
+                          <div className="flex justify-between items-start mb-3">
+                            <div className="w-9 h-9 rounded bg-primary/10 flex items-center justify-center font-bold text-primary text-xs">
+                              TN
+                            </div>
+                            <span className="px-2 py-0.5 bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 rounded text-[9px] font-bold uppercase">
+                              Healthy
+                            </span>
+                          </div>
+                          <h5 className="text-xs font-bold text-foreground mb-1">TechNova Inc.</h5>
+                          <div className="space-y-1 text-[11px]">
+                            <div className="flex justify-between"><span className="text-muted-foreground">Traffic</span><span className="text-green-500 font-bold">+28%</span></div>
+                            <div className="flex justify-between"><span className="text-muted-foreground">ROI</span><span className="text-foreground font-bold">320%</span></div>
+                          </div>
+                        </div>
+
+                        {/* Global Law */}
+                        <div className="p-4 rounded-xl border border-border/40 hover:border-primary/40 transition-all">
+                          <div className="flex justify-between items-start mb-3">
+                            <div className="w-9 h-9 rounded bg-muted flex items-center justify-center font-bold text-muted-foreground text-xs">
+                              GL
+                            </div>
+                            <span className="px-2 py-0.5 bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 rounded text-[9px] font-bold uppercase">
+                              Moderate
+                            </span>
+                          </div>
+                          <h5 className="text-xs font-bold text-foreground mb-1">Global Law LLP</h5>
+                          <div className="space-y-1 text-[11px]">
+                            <div className="flex justify-between"><span className="text-muted-foreground">Traffic</span><span className="text-green-500 font-bold">+12%</span></div>
+                            <div className="flex justify-between"><span className="text-muted-foreground">ROI</span><span className="text-foreground font-bold">185%</span></div>
+                          </div>
+                        </div>
+
+                        {/* Apex Solutions */}
+                        <div className="p-4 rounded-xl border border-border/40 hover:border-primary/40 transition-all">
+                          <div className="flex justify-between items-start mb-3">
+                            <div className="w-9 h-9 rounded bg-muted flex items-center justify-center font-bold text-muted-foreground text-xs">
+                              AS
+                            </div>
+                            <span className="px-2 py-0.5 bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 rounded text-[9px] font-bold uppercase">
+                              Attention
+                            </span>
+                          </div>
+                          <h5 className="text-xs font-bold text-foreground mb-1">Apex Solutions</h5>
+                          <div className="space-y-1 text-[11px]">
+                            <div className="flex justify-between"><span className="text-muted-foreground">Traffic</span><span className="text-red-500 font-bold">-4%</span></div>
+                            <div className="flex justify-between"><span className="text-muted-foreground">ROI</span><span className="text-foreground font-bold">92%</span></div>
+                          </div>
+                        </div>
+
+                        {/* Vanguard Real Estate */}
+                        <div className="p-4 rounded-xl border border-border/40 hover:border-primary/40 transition-all">
+                          <div className="flex justify-between items-start mb-3">
+                            <div className="w-9 h-9 rounded bg-primary/10 flex items-center justify-center font-bold text-primary text-xs">
+                              VR
+                            </div>
+                            <span className="px-2 py-0.5 bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 rounded text-[9px] font-bold uppercase">
+                              Healthy
+                            </span>
+                          </div>
+                          <h5 className="text-xs font-bold text-foreground mb-1">Vanguard Real Estate</h5>
+                          <div className="space-y-1 text-[11px]">
+                            <div className="flex justify-between"><span className="text-muted-foreground">Traffic</span><span className="text-green-500 font-bold">+45%</span></div>
+                            <div className="flex justify-between"><span className="text-muted-foreground">ROI</span><span className="text-foreground font-bold">410%</span></div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </main>
+          );
+        })()}
 
         {/* --- MODULE 12: SETTINGS & USER PROFILE --- */}
         {activeTab === 'settings' && (
