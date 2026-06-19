@@ -58,6 +58,11 @@ interface BlogStore {
 
   generatedImageUrl: string | null;
 
+  plagiarismChecked: boolean;
+  isScanningPlagiarism: boolean;
+  plagiarismScore: number;
+  plagiarismMatches: string[];
+
   startWorkflow: (request: BlogRequest) => void;
   addOrUpdateProgress: (step: WorkflowStep) => void;
   updateStep: (stepNumber: number, update: Partial<WorkflowStep>) => void;
@@ -70,6 +75,10 @@ interface BlogStore {
   }) => void;
 
   setGeneratedImageUrl: (url: string | null) => void;
+
+  setPlagiarismResult: (checked: boolean, matches: string[], score: number) => void;
+  setIsScanningPlagiarism: (status: boolean) => void;
+  rewriteSentence: (original: string, replacement: string) => void;
 
   setError: (error: string | null) => void;
   resetWorkflow: () => void;
@@ -88,6 +97,11 @@ export const useBlogStore = create<BlogStore>((set) => ({
 
   generatedImageUrl: null,
 
+  plagiarismChecked: false,
+  isScanningPlagiarism: false,
+  plagiarismScore: 2,
+  plagiarismMatches: [],
+
   startWorkflow: (request) =>
     set({
       isGenerating: true,
@@ -100,6 +114,9 @@ export const useBlogStore = create<BlogStore>((set) => ({
       metadata: null,
       error: null,
       generatedImageUrl: null,
+      plagiarismChecked: false,
+      isScanningPlagiarism: false,
+      plagiarismMatches: [],
     }),
 
   addOrUpdateProgress: (step) =>
@@ -143,6 +160,33 @@ export const useBlogStore = create<BlogStore>((set) => ({
       generatedImageUrl: url,
     }),
 
+  setPlagiarismResult: (checked, matches, score) =>
+    set({
+      plagiarismChecked: checked,
+      plagiarismMatches: matches,
+      plagiarismScore: score,
+    }),
+
+  setIsScanningPlagiarism: (status) =>
+    set({
+      isScanningPlagiarism: status,
+    }),
+
+  rewriteSentence: (original, replacement) =>
+    set((state) => {
+      if (!state.finalBlog) return {};
+      
+      const updatedBlog = state.finalBlog.replaceAll(original, replacement);
+      const updatedMatches = state.plagiarismMatches.filter(m => m !== original);
+      const updatedScore = updatedMatches.length > 0 ? Math.max(1, Math.round((updatedMatches.length / 3) * 10)) : 0;
+      
+      return {
+        finalBlog: updatedBlog,
+        plagiarismMatches: updatedMatches,
+        plagiarismScore: updatedScore,
+      };
+    }),
+
   setError: (error) =>
     set({
       error,
@@ -161,5 +205,8 @@ export const useBlogStore = create<BlogStore>((set) => ({
       error: null,
       blogRequest: null,
       generatedImageUrl: null,
+      plagiarismChecked: false,
+      isScanningPlagiarism: false,
+      plagiarismMatches: [],
     }),
 }));

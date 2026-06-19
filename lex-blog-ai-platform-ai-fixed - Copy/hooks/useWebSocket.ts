@@ -1,6 +1,8 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { useBlogStore, BlogRequest } from '@/lib/store';
 
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8000';
+
 export const useWebSocketBlog = () => {
   const wsRef = useRef<WebSocket | null>(null);
   const { startWorkflow, addOrUpdateProgress, updateStep, setFinalResult, setError } = useBlogStore();
@@ -56,6 +58,17 @@ export const useWebSocketBlog = () => {
             }
           }
         });
+
+        // Automatically generate cover image from backend
+        fetch(`${BACKEND_URL}/api/image/generate?topic=${encodeURIComponent(topic)}`)
+          .then(res => res.json())
+          .then(data => {
+            if (data.status === 'success') {
+              useBlogStore.getState().setGeneratedImageUrl(data.image_url);
+            }
+          })
+          .catch(err => console.error('Failed to generate cover image:', err));
+
         return;
       }
 
@@ -116,6 +129,16 @@ export const useWebSocketBlog = () => {
             });
           } else if (message.type === 'complete') {
             setFinalResult(message);
+            // Automatically generate cover image from backend
+            const topic = request.topic.split('\n')[0];
+            fetch(`${BACKEND_URL}/api/image/generate?topic=${encodeURIComponent(topic)}`)
+              .then(res => res.json())
+              .then(data => {
+                if (data.status === 'success') {
+                  useBlogStore.getState().setGeneratedImageUrl(data.image_url);
+                }
+              })
+              .catch(err => console.error('Failed to generate cover image:', err));
           } else if (message.type === 'error') {
             console.error('WebSocket sent error message, failing back to local simulation:', message.message);
             runLocalSimulatedGeneration(request);

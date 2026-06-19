@@ -1,6 +1,11 @@
 import json
 import os
 from typing import List, Dict
+from dotenv import load_dotenv
+from pymongo import MongoClient
+
+# Ensure environment variables are loaded (especially if imported before main.py loads them)
+load_dotenv()
 
 DB_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -28,8 +33,79 @@ def _write_json(file_path: str, data):
         print(f"Error writing to {file_path}: {e}")
 
 
+# --- MongoDB Connection ---
+MONGODB_URI = os.getenv("MONGODB_URI")
+MONGODB_DB_NAME = os.getenv("MONGODB_DB_NAME", "lex_blog_ai")
+
+db_client = None
+db = None
+
+if MONGODB_URI and not MONGODB_URI.startswith("your_"):
+    try:
+        # We set a 3-second timeout for server selection so startup does not block
+        db_client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=3000)
+        db = db_client[MONGODB_DB_NAME]
+        # Ping check
+        db_client.admin.command("ping")
+        print("Successfully connected to MongoDB Atlas!")
+    except Exception as e:
+        print(f"Warning: Failed to connect to MongoDB Atlas. Falling back to local files. Error: {e}")
+        db_client = None
+        db = None
+else:
+    print("No valid MONGODB_URI provided in environment. Falling back to local files.")
+
+
+# --- Automated Migration ---
+def _migrate_local_to_mongodb():
+    if db is None:
+        return
+    try:
+        # Migrate Settings
+        if db.settings.count_documents({}) == 0:
+            local_settings = _read_json(SETTINGS_FILE, None)
+            if local_settings and isinstance(local_settings, dict):
+                local_settings["id"] = "global"
+                db.settings.insert_one(local_settings)
+                print("Migrated existing settings to MongoDB Atlas.")
+
+        # Migrate Blogs
+        if db.blogs.count_documents({}) == 0:
+            local_blogs = _read_json(BLOGS_FILE, None)
+            if local_blogs and isinstance(local_blogs, list):
+                db.blogs.insert_many(local_blogs)
+                print(f"Migrated {len(local_blogs)} blogs to MongoDB Atlas.")
+
+        # Migrate Media
+        if db.media.count_documents({}) == 0:
+            local_media = _read_json(MEDIA_FILE, None)
+            if local_media and isinstance(local_media, list):
+                db.media.insert_many(local_media)
+                print(f"Migrated {len(local_media)} media items to MongoDB Atlas.")
+
+        # Migrate Planner Events
+        if db.planner.count_documents({}) == 0:
+            local_planner = _read_json(PLANNER_FILE, None)
+            if local_planner and isinstance(local_planner, list):
+                db.planner.insert_many(local_planner)
+                print(f"Migrated {len(local_planner)} planner events to MongoDB Atlas.")
+    except Exception as e:
+        print(f"Failed to migrate local data: {e}")
+
+
+# Run migration if database is available
+_migrate_local_to_mongodb()
+
+
 # --- Blogs Database ---
 def get_blogs() -> List[Dict]:
+    if db is not None:
+        try:
+            # Sort by createdAt descending, then id descending (newest first)
+            return list(db.blogs.find({}, {"_id": 0}).sort([("createdAt", -1), ("id", -1)]))
+        except Exception as e:
+            print(f"Error fetching blogs from MongoDB: {e}. Falling back to local files.")
+
     default = [
         {
             "id": "mock-1",
@@ -81,22 +157,35 @@ def get_blogs() -> List[Dict]:
 
 
 def save_blog(blog: Dict) -> Dict:
+    # Increment settings generated blogs count
+    settings = get_settings()
+    settings["blogs_generated"] = settings.get("blogs_generated", 0) + 1
+    update_settings(settings)
+
+    if db is not None:
+        try:
+            db.blogs.update_one({"id": blog.get("id")}, {"$set": blog}, upsert=True)
+            return blog
+        except Exception as e:
+            print(f"Error saving blog to MongoDB: {e}. Falling back to local files.")
+
     blogs = get_blogs()
-    # Check if duplicate
     for b in blogs:
         if b.get("id") == blog.get("id"):
             return b
     blogs.insert(0, blog)
     _write_json(BLOGS_FILE, blogs)
-    
-    # Increment settings generated blogs
-    settings = get_settings()
-    settings["blogs_generated"] = settings.get("blogs_generated", 0) + 1
-    _write_json(SETTINGS_FILE, settings)
     return blog
 
 
 def delete_blog(blog_id: str) -> bool:
+    if db is not None:
+        try:
+            result = db.blogs.delete_one({"id": blog_id})
+            return result.deleted_count > 0
+        except Exception as e:
+            print(f"Error deleting blog from MongoDB: {e}. Falling back to local files.")
+
     blogs = get_blogs()
     initial_len = len(blogs)
     blogs = [b for b in blogs if b.get("id") != blog_id]
@@ -106,6 +195,12 @@ def delete_blog(blog_id: str) -> bool:
 
 # --- Media Database ---
 def get_media() -> List[Dict]:
+    if db is not None:
+        try:
+            return list(db.media.find({}, {"_id": 0}).sort([("createdAt", -1), ("id", -1)]))
+        except Exception as e:
+            print(f"Error fetching media from MongoDB: {e}. Falling back to local files.")
+
     default = [
         {
             "id": "m1",
@@ -130,6 +225,14 @@ def get_media() -> List[Dict]:
 
 
 def add_media(item: Dict) -> Dict:
+    if db is not None:
+        try:
+            db.media.insert_one(item)
+            item.pop("_id", None)
+            return item
+        except Exception as e:
+            print(f"Error adding media to MongoDB: {e}. Falling back to local files.")
+
     media = get_media()
     media.insert(0, item)
     _write_json(MEDIA_FILE, media)
@@ -138,6 +241,12 @@ def add_media(item: Dict) -> Dict:
 
 # --- Planner Database ---
 def get_planner_events() -> List[Dict]:
+    if db is not None:
+        try:
+            return list(db.planner.find({}, {"_id": 0}).sort("date", 1))
+        except Exception as e:
+            print(f"Error fetching planner events from MongoDB: {e}. Falling back to local files.")
+
     default = [
         {
             "id": "e1",
@@ -172,6 +281,14 @@ def get_planner_events() -> List[Dict]:
 
 
 def add_planner_event(event: Dict) -> Dict:
+    if db is not None:
+        try:
+            db.planner.insert_one(event)
+            event.pop("_id", None)
+            return event
+        except Exception as e:
+            print(f"Error adding planner event to MongoDB: {e}. Falling back to local files.")
+
     events = get_planner_events()
     events.append(event)
     _write_json(PLANNER_FILE, events)
@@ -185,12 +302,41 @@ def get_settings() -> Dict:
         "blogs_generated": 1248,
         "organic_traffic": "128.4K",
         "ai_spend": 842,
-        "seo_health": 92
+        "seo_health": 92,
+        "first_name": "John",
+        "last_name": "Doe",
+        "email": "admin@asmblog.ai",
+        "active_plan": "Pro Marketer Plan",
+        "monthly_quota": 200000
     }
+
+    if db is not None:
+        try:
+            settings = db.settings.find_one({"id": "global"}, {"_id": 0})
+            if settings:
+                return settings
+            # Insert default if not found
+            db.settings.insert_one({"id": "global", **default})
+            return default
+        except Exception as e:
+            print(f"Error fetching settings from MongoDB: {e}. Falling back to local files.")
+
     return _read_json(SETTINGS_FILE, default)
+
+
+def update_settings(settings: Dict) -> Dict:
+    if db is not None:
+        try:
+            db.settings.update_one({"id": "global"}, {"$set": settings}, upsert=True)
+            return settings
+        except Exception as e:
+            print(f"Error updating settings in MongoDB: {e}. Falling back to local files.")
+
+    _write_json(SETTINGS_FILE, settings)
+    return settings
 
 
 def update_credits(amount: int):
     settings = get_settings()
     settings["available_credits"] = max(0, settings.get("available_credits", 0) - amount)
-    _write_json(SETTINGS_FILE, settings)
+    update_settings(settings)

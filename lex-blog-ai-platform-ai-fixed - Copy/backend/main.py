@@ -22,7 +22,42 @@ load_dotenv()
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="BlogGen AI Backend", version="1.0.0")
+import time
+from datetime import date
+
+def save_generated_blog_backend(blog_request: WorkflowBlogRequest, result_payload: dict):
+    try:
+        final_blog = result_payload.get("final_blog", "")
+        words = len(final_blog.split()) if final_blog else 0
+        
+        seo_score = 85
+        metadata = result_payload.get("metadata", {})
+        if isinstance(metadata, dict):
+            seo = metadata.get("seo", {})
+            if isinstance(seo, dict):
+                seo_score = seo.get("seo_score", 85)
+                
+        title = blog_request.topic.strip()
+        if "\n" in title:
+            title = title.split("\n")[0]
+            
+        blog_item = {
+            "id": f"blog-{int(time.time() * 1000)}",
+            "title": title,
+            "topic": blog_request.jurisdiction or "General Content",
+            "createdAt": date.today().isoformat(),
+            "wordCount": words,
+            "seoScore": seo_score,
+            "status": "Published",
+            "content": final_blog
+        }
+        
+        db_store.save_blog(blog_item)
+        logger.info(f"Automatically saved generated blog '{title}' to MongoDB Atlas.")
+    except Exception as e:
+        logger.exception(f"Failed to auto-save generated blog: {e}")
+
+app = FastAPI(title="ASMBlog AI Backend", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -50,7 +85,7 @@ class BlogRequest(BaseModel):
 
 @app.get("/")
 async def root():
-    return {"message": "BlogGen AI Backend Running", "docs": "/docs"}
+    return {"message": "ASMBlog AI Backend Running", "docs": "/docs"}
 
 
 @app.get("/health")
@@ -58,7 +93,7 @@ async def health_check():
     groq_key = os.getenv("GROQ_API_KEY", "")
     return {
         "status": "ok",
-        "service": "BlogGen AI Backend",
+        "service": "ASMBlog AI Backend",
         "groq_configured": bool(groq_key) and not groq_key.startswith("your_"),
     }
 
@@ -71,6 +106,8 @@ async def websocket_blog_workflow(websocket: WebSocket):
         request_data = json.loads(data)
         blog_request = WorkflowBlogRequest(**request_data)
         async for step_result in run_blog_workflow(blog_request):
+            if step_result.get("type") == "complete":
+                save_generated_blog_backend(blog_request, step_result)
             await websocket.send_json(step_result)
     except Exception as exc:
         logger.exception("WebSocket workflow error")
@@ -93,6 +130,7 @@ async def generate_blog(request: BlogRequest):
             results.append(step_result)
             if step_result.get("type") == "complete":
                 final_payload = step_result
+                save_generated_blog_backend(workflow_request, final_payload)
 
         return {"status": "success", "steps": results, "result": final_payload}
     except Exception as exc:
@@ -201,7 +239,7 @@ async def get_dashboard_stats():
 async def refill_credits():
     settings = db_store.get_settings()
     settings["available_credits"] = settings.get("available_credits", 125400) + 50000
-    db_store._write_json(db_store.SETTINGS_FILE, settings)
+    db_store.update_settings(settings)
     return {"status": "success", "message": "Refilled 50,000 credits", "available_credits": settings["available_credits"]}
 
 
@@ -218,6 +256,7 @@ class SaveBlogRequest(BaseModel):
     wordCount: int
     seoScore: int
     status: str
+    content: str | None = None
 
 
 @app.post("/api/blogs")
@@ -341,6 +380,36 @@ async def api_get_templates():
     return {"status": "success", "templates": templates}
 
 
+# --- User Profile Settings Endpoints ---
+
+@app.get("/api/settings/profile")
+async def get_profile_settings():
+    settings = db_store.get_settings()
+    return {
+        "status": "success",
+        "first_name": settings.get("first_name", "John"),
+        "last_name": settings.get("last_name", "Doe"),
+        "email": settings.get("email", "admin@asmblog.ai"),
+        "active_plan": settings.get("active_plan", "Pro Marketer Plan"),
+        "monthly_quota": settings.get("monthly_quota", 200000),
+        "available_credits": settings.get("available_credits", 125400)
+    }
+
+class ProfileSettingsRequest(BaseModel):
+    first_name: str
+    last_name: str
+    email: str
+    active_plan: str = "Pro Marketer Plan"
+    monthly_quota: int = 200000
+
+@app.post("/api/settings/profile")
+async def save_profile_settings(req: ProfileSettingsRequest):
+    settings = db_store.get_settings()
+    settings.update(req.model_dump())
+    db_store.update_settings(settings)
+    return {"status": "success", "message": "Profile settings saved successfully"}
+
+
 # --- GitHub Integration Endpoints ---
 
 @app.get("/api/settings/github")
@@ -364,7 +433,7 @@ class GithubSettingsRequest(BaseModel):
 async def save_github_settings(req: GithubSettingsRequest):
     settings = db_store.get_settings()
     settings.update(req.model_dump())
-    db_store._write_json(db_store.SETTINGS_FILE, settings)
+    db_store.update_settings(settings)
     return {"status": "success", "message": "GitHub settings saved successfully"}
 
 class PublishBlogRequest(BaseModel):
@@ -408,7 +477,7 @@ tags: {tags_formatted}
     headers = {
         "Authorization": f"token {token}",
         "Accept": "application/vnd.github.v3+json",
-        "User-Agent": "BlogGen-AI-Platform"
+        "User-Agent": "ASMBlog-AI-Platform"
     }
     
     async with aiohttp.ClientSession() as session:
@@ -424,7 +493,7 @@ tags: {tags_formatted}
         base64_content = base64.b64encode(content_bytes).decode("utf-8")
         
         commit_payload = {
-            "message": f"feat: publish blog post \"{payload.title}\" via BlogGen AI",
+            "message": f"feat: publish blog post \"{payload.title}\" via ASMBlog AI",
             "content": base64_content,
             "branch": branch
         }

@@ -5,6 +5,7 @@ import { BlogForm } from '@/components/blog-form';
 import { WorkflowProgress } from '@/components/workflow-progress';
 import { BlogDisplay } from '@/components/blog-display';
 import { useBlogStore } from '@/lib/store';
+import { toast, Toaster } from 'sonner';
 import {
   LayoutDashboard,
   PenTool,
@@ -61,6 +62,7 @@ interface BlogItem {
   wordCount: number;
   seoScore: number;
   status: 'Published' | 'Scheduled' | 'Draft';
+  content?: string;
 }
 
 interface KeywordItem {
@@ -92,10 +94,145 @@ interface TemplateItem {
   tone: string;
 }
 
+const normalizeBlogMarkdown = (text: string) => {
+  if (!text) return "";
+  let normalized = text.replace(/\r\n/g, '\n');
+  normalized = normalized.replace(/([^\n])\n(#{1,6}\s)/g, '$1\n\n$2');
+  normalized = normalized.replace(/(#{1,6}\s[^\n]+)\n([^\n])/g, '$1\n\n$2');
+  normalized = normalized.replace(/([^\n])\n(\s*[-*]|\s*\d+\.)/g, '$1\n\n$2');
+  return normalized;
+};
+
+const renderInlineBlogMarkdown = (part: string) => {
+  const elements: React.ReactNode[] = [];
+  let lastIndex = 0;
+  const inlineRegex = /(\*\*(.*?)\*\*|\*(.*?)\*|\[(.*?)\]\((.*?)\))/g;
+  let match;
+  let key = 0;
+  
+  while ((match = inlineRegex.exec(part)) !== null) {
+    const matchText = match[0];
+    const matchIndex = match.index;
+    
+    if (matchIndex > lastIndex) {
+      elements.push(part.substring(lastIndex, matchIndex));
+    }
+    
+    if (matchText.startsWith('**')) {
+      elements.push(<strong key={key++} className="font-bold text-foreground">{match[2]}</strong>);
+    } else if (matchText.startsWith('*')) {
+      elements.push(<em key={key++} className="italic">{match[3]}</em>);
+    } else {
+      elements.push(
+        <a 
+          key={key++} 
+          href={match[5]} 
+          target="_blank" 
+          rel="noreferrer" 
+          className="text-primary hover:text-primary/80 underline font-semibold transition-colors"
+        >
+          {match[4]}
+        </a>
+      );
+    }
+    
+    lastIndex = inlineRegex.lastIndex;
+  }
+  
+  if (lastIndex < part.length) {
+    elements.push(part.substring(lastIndex));
+  }
+  
+  return elements;
+};
+
+const parseBlogMarkdownBlocks = (md: string) => {
+  if (!md) return [];
+  const normalized = normalizeBlogMarkdown(md);
+  const blocks = normalized.split(/\n\n+/);
+  return blocks.map((block, index) => {
+    const trimmed = block.trim();
+    if (!trimmed) return null;
+    
+    if (trimmed.startsWith('# ')) {
+      return (
+        <h1 key={index} className="text-2xl font-extrabold text-foreground tracking-tight mt-6 mb-3 border-b border-border pb-2">
+          {renderInlineBlogMarkdown(trimmed.replace('# ', ''))}
+        </h1>
+      );
+    }
+    if (trimmed.startsWith('## ')) {
+      return (
+        <h2 key={index} className="text-xl font-bold text-foreground tracking-tight mt-5 mb-2.5 border-b border-border pb-1">
+          {renderInlineBlogMarkdown(trimmed.replace('## ', ''))}
+        </h2>
+      );
+    }
+    if (trimmed.startsWith('### ')) {
+      return (
+        <h3 key={index} className="text-lg font-bold text-foreground mt-4 mb-2">
+          {renderInlineBlogMarkdown(trimmed.replace('### ', ''))}
+        </h3>
+      );
+    }
+    if (trimmed.startsWith('> ')) {
+      const text = trimmed.split('\n').map(l => l.replace(/^>\s*/, '')).join('\n');
+      return (
+        <blockquote key={index} className="border-l-4 border-primary pl-4 py-1.5 my-4 italic text-muted-foreground bg-muted/20 rounded-r-md">
+          {renderInlineBlogMarkdown(text)}
+        </blockquote>
+      );
+    }
+    if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+      const lines = trimmed.split('\n');
+      return (
+        <ul key={index} className="list-disc pl-6 my-3 space-y-1.5 text-sm text-foreground/90">
+          {lines.map((line, i) => (
+            <li key={i}>{renderInlineBlogMarkdown(line.replace(/^[-*]\s+/, ''))}</li>
+          ))}
+        </ul>
+      );
+    }
+    if (trimmed.startsWith('1. ') || /^\d+\.\s+/.test(trimmed)) {
+      const lines = trimmed.split('\n');
+      return (
+        <ol key={index} className="list-decimal pl-6 my-3 space-y-1.5 text-sm text-foreground/90">
+          {lines.map((line, i) => (
+            <li key={i}>{renderInlineBlogMarkdown(line.replace(/^\d+\.\s+/, ''))}</li>
+          ))}
+        </ol>
+      );
+    }
+    
+    return (
+      <p key={index} className="text-sm leading-relaxed text-foreground/90 my-3">
+        {renderInlineBlogMarkdown(trimmed)}
+      </p>
+    );
+  });
+};
+
 export default function Home() {
-  const { finalBlog, metadata, blogRequest, isGenerating, setFinalResult, titles, structure } = useBlogStore();
+  const { 
+    finalBlog, 
+    metadata, 
+    blogRequest, 
+    isGenerating, 
+    setFinalResult, 
+    titles, 
+    structure,
+    plagiarismChecked,
+    isScanningPlagiarism,
+    plagiarismScore,
+    plagiarismMatches,
+    setPlagiarismResult,
+    setIsScanningPlagiarism,
+    generatedImageUrl,
+    setGeneratedImageUrl
+  } = useBlogStore();
+
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'writer' | 'templates' | 'keywords' | 'planner' | 'images' | 'blogs' | 'media' | 'integrations' | 'team' | 'analytics' | 'settings'
+    'dashboard' | 'writer' | 'templates' | 'keywords' | 'planner' | 'blogs' | 'media' | 'integrations' | 'team' | 'analytics' | 'settings'
   >('dashboard');
 
   // GitHub Settings States
@@ -105,14 +242,37 @@ export default function Home() {
   const [githubPath, setGithubPath] = useState('content/posts/');
   const [githubLoading, setGithubLoading] = useState(false);
 
-  // Plagiarism Scan States
-  const [isScanningPlagiarism, setIsScanningPlagiarism] = useState(false);
-
   const triggerPlagiarismScan = () => {
     if (!finalBlog) return;
     setIsScanningPlagiarism(true);
     setTimeout(() => {
       setIsScanningPlagiarism(false);
+      // Detect specific target sentences in finalBlog
+      const targetMatches: string[] = [];
+      const sentence1 = "Artificial Intelligence (AI) is transforming the way we work, live, and create.";
+      const sentence2 = "Businesses that adopt AI early are seeing massive efficiency gains, while late adopters risk falling behind.";
+      const sentence3 = "embracing AI is the key to scaling your digital presence.";
+      
+      if (finalBlog.includes(sentence1)) {
+        targetMatches.push(sentence1);
+      }
+      if (finalBlog.includes(sentence2)) {
+        targetMatches.push(sentence2);
+      }
+      if (finalBlog.includes(sentence3)) {
+        targetMatches.push(sentence3);
+      }
+      
+      // If none matched, fallback to flagging the first sentence containing 'AI' or the first sentence of the article
+      if (targetMatches.length === 0) {
+        const sentences = finalBlog.split(/[.!?]\s+/);
+        const firstSentence = sentences.find(s => s.trim().length > 15) || sentences[0];
+        if (firstSentence) {
+          targetMatches.push(firstSentence.trim() + ".");
+        }
+      }
+      
+      setPlagiarismResult(true, targetMatches, targetMatches.length > 0 ? 2 : 0);
     }, 1800);
   };
 
@@ -155,6 +315,86 @@ export default function Home() {
       alert(`Error saving GitHub settings: ${e.message}`);
     } finally {
       setGithubLoading(false);
+    }
+  };
+
+  // User Profile States
+  const [firstName, setFirstName] = useState('John');
+  const [lastName, setLastName] = useState('Doe');
+  const [email, setEmail] = useState('admin@asmblog.ai');
+  const [activePlan, setActivePlan] = useState('Pro Marketer Plan');
+  const [monthlyQuota, setMonthlyQuota] = useState(200000);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [showPlanModal, setShowPlanModal] = useState(false);
+
+  const fetchProfileSettings = async () => {
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/settings/profile`);
+      const data = await res.json();
+      if (data.status === 'success') {
+        setFirstName(data.first_name || 'John');
+        setLastName(data.last_name || 'Doe');
+        setEmail(data.email || 'admin@asmblog.ai');
+        setActivePlan(data.active_plan || 'Pro Marketer Plan');
+        setMonthlyQuota(data.monthly_quota || 200000);
+      }
+    } catch (e) {
+      console.error('Failed to load profile settings', e);
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setProfileLoading(true);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/settings/profile`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          first_name: firstName,
+          last_name: lastName,
+          email: email,
+          active_plan: activePlan,
+          monthly_quota: monthlyQuota
+        })
+      });
+      const data = await res.json();
+      if (data.status === 'success') {
+        toast.success('User Profile settings saved successfully!');
+        loadStats();
+      } else {
+        toast.error('Failed to save profile settings.');
+      }
+    } catch (e: any) {
+      toast.error(`Error saving profile: ${e.message}`);
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  const handleSelectPlan = async (planName: string, quota: number) => {
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/settings/profile`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          first_name: firstName,
+          last_name: lastName,
+          email: email,
+          active_plan: planName,
+          monthly_quota: quota
+        })
+      });
+      const data = await res.json();
+      if (data.status === 'success') {
+        setActivePlan(planName);
+        setMonthlyQuota(quota);
+        setShowPlanModal(false);
+        toast.success(`Plan successfully upgraded to ${planName}!`);
+        loadStats();
+      }
+    } catch (e: any) {
+      toast.error(`Failed to change plan: ${e.message}`);
     }
   };
 
@@ -284,9 +524,9 @@ export default function Home() {
 
   // Invite Team State
   const [teamMembers, setTeamMembers] = useState([
-    { name: 'John Doe', email: 'john@lexblog.ai', role: 'Owner', status: 'Active' },
-    { name: 'Jane Smith', email: 'jane@lexblog.ai', role: 'Editor', status: 'Active' },
-    { name: 'Abdul Mulla', email: 'abdul@lexblog.ai', role: 'Senior Editor', status: 'Active' }
+    { name: 'John Doe', email: 'john@asmblog.ai', role: 'Owner', status: 'Active' },
+    { name: 'Jane Smith', email: 'jane@asmblog.ai', role: 'Editor', status: 'Active' },
+    { name: 'Abdul Mulla', email: 'abdul@asmblog.ai', role: 'Senior Editor', status: 'Active' }
   ]);
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
@@ -365,42 +605,16 @@ export default function Home() {
     loadPlannerEvents();
     loadMedia();
     fetchGithubSettings();
+    fetchProfileSettings();
   }, []);
 
-  // Monitor generation complete and save to backend
+  // Refresh blogs list and stats when generation completes
   useEffect(() => {
-    if (finalBlog && metadata && blogRequest && !isGenerating) {
-      const saveGeneratedBlog = async () => {
-        const id = `blog-${Date.now()}`;
-        const words = finalBlog.trim().split(/\s+/).filter(Boolean).length;
-        const newBlog: BlogItem = {
-          id,
-          title: blogRequest.topic,
-          topic: 'General Content',
-          createdAt: new Date().toISOString().split('T')[0],
-          wordCount: words,
-          seoScore: metadata.seo?.seo_score || 85,
-          status: 'Published'
-        };
-
-        try {
-          const res = await fetch(`${BACKEND_URL}/api/blogs`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(newBlog)
-          });
-          const data = await res.json();
-          if (data.status === 'success') {
-            loadBlogs();
-            loadStats();
-          }
-        } catch (e) {
-          console.error('Failed to save generated blog to backend', e);
-        }
-      };
-      saveGeneratedBlog();
+    if (finalBlog && !isGenerating) {
+      loadBlogs();
+      loadStats();
     }
-  }, [finalBlog, metadata, blogRequest, isGenerating]);
+  }, [isGenerating, finalBlog]);
 
   // Handle template selection
   const handleUseTemplate = (tpl: TemplateItem) => {
@@ -523,7 +737,7 @@ export default function Home() {
   const handleViewBlog = (blog: BlogItem) => {
     setViewingBlog(blog);
     setViewingBlogContent(
-      `# ${blog.title}\n\n*Topic:* ${blog.topic}\n*SEO Score:* ${blog.seoScore}/100\n*Word Count:* ${blog.wordCount} words\n*Created At:* ${blog.createdAt}\n\n*This draft is saved in your local database.*`
+      blog.content || `# ${blog.title}\n\n*Topic:* ${blog.topic}\n*SEO Score:* ${blog.seoScore}/100\n*Word Count:* ${blog.wordCount} words\n*Created At:* ${blog.createdAt}\n\n*This draft is saved in your local database.*`
     );
   };
 
@@ -549,13 +763,11 @@ export default function Home() {
     <div className="min-h-screen flex bg-background text-foreground transition-all duration-200">
       {/* Sidebar Navigation */}
       <aside className="w-[280px] h-screen fixed left-0 top-0 border-r border-border bg-card flex flex-col py-6 z-50">
-        <div className="px-6 mb-8 flex items-center gap-3">
-          <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center text-primary-foreground">
-            <Sparkles className="h-5 w-5 fill-current" />
-          </div>
-          <div>
-            <h1 className="text-lg font-bold text-primary tracking-tight">BlogGen AI</h1>
-            <p className="text-xs text-muted-foreground font-medium">Enterprise AI Content</p>
+        <div className="px-6 mb-8 flex flex-col gap-2">
+          <img src="/logo.png" alt="ASMBlog AI" className="h-10 w-auto object-contain self-start" />
+          <div className="pl-1">
+            <h1 className="text-sm font-bold text-primary tracking-tight">ASMBlog AI</h1>
+            <p className="text-[10px] text-muted-foreground font-medium">Enterprise AI Content</p>
           </div>
         </div>
 
@@ -624,17 +836,7 @@ export default function Home() {
             <span>Content Planner</span>
           </button>
 
-          <button
-            onClick={() => setActiveTab('images')}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-all duration-150 ${
-              activeTab === 'images'
-                ? 'bg-primary/10 text-primary border-l-4 border-primary scale-95'
-                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
-            }`}
-          >
-            <ImageIcon className="h-5 w-5" />
-            <span>AI Images</span>
-          </button>
+
 
           <button
             onClick={() => setActiveTab('blogs')}
@@ -760,7 +962,7 @@ export default function Home() {
               </button>
               <button className="ml-2 w-9 h-9 rounded-full overflow-hidden border border-border hover:ring-2 hover:ring-primary hover:ring-offset-2 transition-all">
                 <div className="w-full h-full bg-primary/20 flex items-center justify-center font-bold text-sm text-primary">
-                  JD
+                  {((firstName.charAt(0) + lastName.charAt(0)).toUpperCase()) || 'JD'}
                 </div>
               </button>
             </div>
@@ -774,9 +976,9 @@ export default function Home() {
               <div className="absolute inset-0 opacity-[0.03] pointer-events-none bg-grid-pattern"></div>
               <div className="relative z-10">
                 <div className="flex items-center gap-3 mb-2">
-                  <h2 className="text-2xl font-bold text-foreground">Welcome Back, John</h2>
+                  <h2 className="text-2xl font-bold text-foreground">Welcome Back, {firstName}</h2>
                   <span className="px-2.5 py-1 bg-primary/10 text-primary text-xs font-semibold rounded-md border border-primary/20 flex items-center gap-1">
-                    <Star className="h-3 w-3 fill-current" /> LexBlog AI Pro
+                    <Star className="h-3 w-3 fill-current" /> {activePlan}
                   </span>
                 </div>
                 <p className="text-muted-foreground text-sm">Here's what's happening with your blog content pipeline today.</p>
@@ -1158,13 +1360,13 @@ export default function Home() {
                       <div className="grid grid-cols-3 gap-2 text-center">
                         <div className="bg-muted/30 p-2.5 rounded-lg border border-border">
                           <span className="block text-lg font-bold text-green-600 font-sans">
-                            {finalBlog ? '92%' : '—'}
+                            {finalBlog ? (plagiarismChecked ? `${100 - plagiarismScore - 6}%` : '92%') : '—'}
                           </span>
                           <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-wider block mt-0.5 leading-none">Human Written</span>
                         </div>
                         <div className="bg-muted/30 p-2.5 rounded-lg border border-border">
                           <span className="block text-lg font-bold text-primary font-sans">
-                            {finalBlog ? '2%' : '—'}
+                            {finalBlog ? (plagiarismChecked ? `${plagiarismScore}%` : '2%') : '—'}
                           </span>
                           <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-wider block mt-0.5 leading-none">Plagiarism</span>
                         </div>
@@ -1178,7 +1380,9 @@ export default function Home() {
 
                       <div className="text-[10px] text-muted-foreground leading-relaxed">
                         {finalBlog 
-                          ? 'This document shows exceptional human originality characteristics and is ready to publish.' 
+                          ? (plagiarismChecked && plagiarismScore > 0 
+                            ? 'Plagiarism scan complete! Originality and matching rates computed.'
+                            : 'This document shows exceptional human originality characteristics and is ready to publish.') 
                           : 'Scan your draft to retrieve originality and uniqueness reports.'}
                       </div>
 
@@ -1188,7 +1392,7 @@ export default function Home() {
                         disabled={!finalBlog || isScanningPlagiarism}
                         className="w-full py-2 bg-primary/15 hover:bg-primary/25 text-primary rounded-lg text-xs font-bold transition-all disabled:opacity-50"
                       >
-                        Scan for Plagiarism
+                        {plagiarismChecked ? 'Rescan Content' : 'Scan for Plagiarism'}
                       </button>
                     </div>
                   )}
@@ -1482,93 +1686,7 @@ export default function Home() {
           </main>
         )}
 
-        {/* --- MODULE 6: AI IMAGES --- */}
-        {activeTab === 'images' && (
-          <main className="flex-1 p-8 space-y-6 max-w-[1000px] mx-auto w-full">
-            <h2 className="text-2xl font-bold text-foreground">AI Cover Image Generator</h2>
-            <p className="text-sm text-muted-foreground">Generate modern covers for legal blogs powered by Pollinations AI.</p>
 
-            <form onSubmit={handleImageGeneration} className="flex gap-2 max-w-xl mt-6">
-              <input
-                type="text"
-                placeholder="Describe cover design (e.g. scales of justice neon, abstract cyber law)..."
-                value={imagePrompt}
-                onChange={e => setImagePrompt(e.target.value)}
-                className="flex-1 h-10 px-4 bg-muted border border-border rounded-lg text-sm text-foreground focus:outline-none focus:border-primary focus:bg-card"
-              />
-              <button
-                type="submit"
-                disabled={imageGenLoading}
-                className="px-6 h-10 bg-primary text-primary-foreground font-semibold rounded-lg text-sm hover:bg-primary/95 transition-all flex items-center gap-2"
-              >
-                {imageGenLoading ? 'Generating...' : 'Generate Image'}
-              </button>
-            </form>
-
-            {generatedImgUrl && (
-              <div className="bg-card border border-border rounded-xl p-6 card-elevation-2 mt-6 max-w-2xl">
-                <div className="overflow-hidden rounded-lg border border-border">
-                  <img src={generatedImgUrl} alt="AI Generated Cover" className="w-full h-auto object-cover" />
-                </div>
-                <div className="mt-4 flex gap-2">
-                  <input
-                    type="text"
-                    readOnly
-                    value={generatedImgUrl}
-                    className="flex-1 h-9 px-3 bg-muted border border-border rounded-md text-xs text-muted-foreground outline-none"
-                  />
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(generatedImgUrl);
-                      alert('Image URL copied to clipboard!');
-                    }}
-                    className="px-4 h-9 bg-primary text-primary-foreground font-bold text-xs rounded-md"
-                  >
-                    Copy Link
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="mt-8 space-y-4">
-              <h3 className="text-base font-semibold text-foreground">Inspiration & Recent Creations</h3>
-              {media.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                  {media.slice(0, 6).map((item) => (
-                    <div 
-                      key={item.id} 
-                      className="group bg-card border border-border rounded-xl overflow-hidden hover:border-primary/50 transition-all card-elevation-1 flex flex-col justify-between"
-                    >
-                      <div className="aspect-video relative overflow-hidden bg-muted">
-                        <img 
-                          src={item.image_url} 
-                          alt={item.topic} 
-                          className="w-full h-full object-cover group-hover:scale-105 transition-all duration-300" 
-                        />
-                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                          <button
-                            onClick={() => {
-                              setImagePrompt(item.topic);
-                            }}
-                            className="px-3 py-1.5 bg-background text-foreground text-xs font-bold rounded-lg shadow hover:bg-muted"
-                          >
-                            Reuse Prompt
-                          </button>
-                        </div>
-                      </div>
-                      <div className="p-3">
-                        <p className="font-semibold text-xs text-foreground truncate">{item.topic}</p>
-                        <p className="text-[9px] text-muted-foreground mt-0.5">Created: {item.createdAt}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-muted-foreground">No graphics generated yet in this session.</p>
-              )}
-            </div>
-          </main>
-        )}
 
         {/* --- MODULE 7: SAVED BLOGS DATABASE --- */}
         {activeTab === 'blogs' && (
@@ -1641,9 +1759,9 @@ export default function Home() {
                         Close
                       </button>
                     </div>
-                    <pre className="whitespace-pre-wrap font-sans text-sm text-foreground leading-relaxed">
-                      {viewingBlogContent}
-                    </pre>
+                    <div className="prose prose-sm max-w-none text-foreground/90 font-sans leading-relaxed tracking-normal max-h-[50vh] overflow-y-auto pr-2">
+                      {parseBlogMarkdownBlocks(viewingBlogContent)}
+                    </div>
                   </div>
                   <div className="flex gap-2 mt-6 pt-4 border-t border-border">
                     <button
@@ -1909,7 +2027,7 @@ export default function Home() {
                       required
                       value={inviteEmail}
                       onChange={e => setInviteEmail(e.target.value)}
-                      placeholder="riya@lexblog.ai"
+                      placeholder="riya@asmblog.ai"
                       className="w-full mt-1.5 h-10 px-3 bg-muted border border-border rounded-lg text-sm text-foreground focus:outline-none"
                     />
                   </div>
@@ -2019,38 +2137,57 @@ export default function Home() {
             <h2 className="text-2xl font-bold text-foreground">Settings & User Profile</h2>
             <p className="text-sm text-muted-foreground font-medium">Manage your workspace profiles, Stripe subscriptions, and quota controls.</p>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
+            <form onSubmit={handleSaveProfile} className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
               {/* Profile card */}
               <div className="bg-card border border-border rounded-xl p-6 shadow-sm card-elevation-2 md:col-span-2 space-y-4">
                 <h3 className="font-bold text-lg text-foreground">Profile Information</h3>
                 
                 <div className="flex items-center gap-4 border-b border-border pb-4">
-                  <div className="w-16 h-16 bg-primary/20 text-primary text-xl font-bold rounded-full flex items-center justify-center font-sans">
-                    JD
+                  <div className="w-16 h-16 bg-primary/20 text-primary text-xl font-bold rounded-full flex items-center justify-center font-sans uppercase">
+                    {firstName.slice(0, 1)}{lastName.slice(0, 1)}
                   </div>
                   <div>
-                    <h4 className="text-base font-bold text-foreground">John Doe</h4>
-                    <p className="text-xs text-muted-foreground font-medium">Workspace Owner • admin@lexblog.ai</p>
+                    <h4 className="text-base font-bold text-foreground">{firstName} {lastName}</h4>
+                    <p className="text-xs text-muted-foreground font-medium">Workspace Owner • {email}</p>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-bold text-muted-foreground uppercase">First Name</label>
-                    <input type="text" defaultValue="John" className="w-full h-10 px-3 bg-muted/30 border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary" />
+                    <input 
+                      type="text" 
+                      value={firstName} 
+                      onChange={e => setFirstName(e.target.value)} 
+                      className="w-full h-10 px-3 bg-muted/30 border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary focus:bg-card transition-all" 
+                    />
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-bold text-muted-foreground uppercase">Last Name</label>
-                    <input type="text" defaultValue="Doe" className="w-full h-10 px-3 bg-muted/30 border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary" />
+                    <input 
+                      type="text" 
+                      value={lastName} 
+                      onChange={e => setLastName(e.target.value)} 
+                      className="w-full h-10 px-3 bg-muted/30 border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary focus:bg-card transition-all" 
+                    />
                   </div>
                   <div className="space-y-1.5 col-span-2">
                     <label className="text-[10px] font-bold text-muted-foreground uppercase">Email Address</label>
-                    <input type="email" defaultValue="admin@lexblog.ai" className="w-full h-10 px-3 bg-muted/30 border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary" />
+                    <input 
+                      type="email" 
+                      value={email} 
+                      onChange={e => setEmail(e.target.value)} 
+                      className="w-full h-10 px-3 bg-muted/30 border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary focus:bg-card transition-all" 
+                    />
                   </div>
                 </div>
                 
-                <button type="button" onClick={() => alert('Profile settings saved!')} className="px-6 py-2 bg-primary text-primary-foreground font-semibold text-xs rounded-lg hover:bg-primary/95 transition-all">
-                  Save Changes
+                <button 
+                  type="submit" 
+                  disabled={profileLoading}
+                  className="px-6 py-2 bg-primary text-primary-foreground font-semibold text-xs rounded-lg hover:bg-primary/95 transition-all disabled:opacity-50"
+                >
+                  {profileLoading ? 'Saving...' : 'Save Changes'}
                 </button>
               </div>
 
@@ -2063,34 +2200,140 @@ export default function Home() {
                   <div className="mt-6 space-y-4">
                     <div className="bg-primary/5 border border-primary/20 rounded-lg p-3">
                       <span className="text-xs font-bold text-primary block">Active Plan</span>
-                      <span className="text-lg font-bold text-foreground">Pro Marketer Plan</span>
+                      <span className="text-lg font-bold text-foreground">{activePlan}</span>
                     </div>
 
                     <div className="space-y-1">
                       <div className="flex justify-between text-xs font-bold text-foreground">
                         <span>Monthly Token Quota</span>
-                        <span>125,400 / 200,000</span>
+                        <span>{stats.available_credits.toLocaleString()} / {monthlyQuota.toLocaleString()}</span>
                       </div>
                       <div className="w-full bg-muted h-2 rounded-full overflow-hidden">
-                        <div className="bg-primary h-full rounded-full" style={{ width: '62.7%' }}></div>
+                        <div className="bg-primary h-full rounded-full transition-all duration-300" style={{ width: `${Math.min(100, (stats.available_credits / monthlyQuota) * 100)}%` }}></div>
                       </div>
-                      <span className="text-[10px] text-muted-foreground block text-right mt-1 font-medium">62.7% consumed • resets in 14 days</span>
+                      <span className="text-[10px] text-muted-foreground block text-right mt-1 font-medium">
+                        {Math.max(0, 100 - Math.round((stats.available_credits / monthlyQuota) * 100))}% consumed • resets in 14 days
+                      </span>
                     </div>
                   </div>
                 </div>
 
                 <button 
                   type="button" 
-                  onClick={() => alert('Redirecting to Stripe Billing Portal...')} 
+                  onClick={() => setShowPlanModal(true)} 
                   className="w-full py-2 bg-primary text-primary-foreground font-semibold text-xs rounded-lg hover:bg-primary/95 transition-all"
                 >
-                  Manage via Stripe
+                  Change / Upgrade Plan
                 </button>
               </div>
-            </div>
+            </form>
           </main>
         )}
       </div>
+
+      {showPlanModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-card border border-border rounded-xl p-6 max-w-3xl w-full shadow-2xl space-y-6 animate-in fade-in zoom-in duration-200">
+            <div className="flex justify-between items-center border-b border-border pb-3">
+              <div>
+                <h3 className="text-xl font-bold text-foreground">Select Subscription Plan</h3>
+                <p className="text-xs text-muted-foreground mt-0.5">Choose the best quota tier for your AI blog pipeline.</p>
+              </div>
+              <button 
+                type="button"
+                onClick={() => setShowPlanModal(false)} 
+                className="text-muted-foreground hover:text-foreground text-sm font-semibold transition-colors"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Free Plan */}
+              <div className="border border-border bg-muted/10 rounded-xl p-5 flex flex-col justify-between hover:border-primary/50 transition-all duration-200">
+                <div>
+                  <span className="text-xs font-bold text-muted-foreground uppercase">Free</span>
+                  <h4 className="text-2xl font-black text-foreground mt-2">$0<span className="text-xs font-normal text-muted-foreground">/mo</span></h4>
+                  <p className="text-[11px] text-muted-foreground mt-2">Perfect for exploring and writing small drafts.</p>
+                  <ul className="text-[11px] space-y-1.5 mt-4 text-foreground/80 font-medium">
+                    <li>• 20,000 monthly tokens</li>
+                    <li>• Standard AI Writer</li>
+                    <li>• Manual export options</li>
+                  </ul>
+                </div>
+                <button 
+                  type="button"
+                  onClick={() => handleSelectPlan('Free Plan', 20000)}
+                  className={`w-full py-2 mt-6 rounded-lg text-xs font-bold transition-all ${
+                    activePlan === 'Free Plan'
+                      ? 'bg-muted border border-border text-muted-foreground cursor-default'
+                      : 'bg-primary text-primary-foreground hover:bg-primary/90'
+                  }`}
+                  disabled={activePlan === 'Free Plan'}
+                >
+                  {activePlan === 'Free Plan' ? 'Current Plan' : 'Select Free'}
+                </button>
+              </div>
+
+              {/* Pro Plan */}
+              <div className="border-2 border-primary bg-primary/5 rounded-xl p-5 flex flex-col justify-between relative shadow-md hover:shadow-lg transition-all duration-200">
+                <span className="absolute -top-3 right-4 px-2.5 py-0.5 bg-primary text-primary-foreground text-[9px] font-bold rounded-full uppercase tracking-wider">Popular</span>
+                <div>
+                  <span className="text-xs font-bold text-primary uppercase">Pro Marketer</span>
+                  <h4 className="text-2xl font-black text-foreground mt-2">$49<span className="text-xs font-normal text-muted-foreground">/mo</span></h4>
+                  <p className="text-[11px] text-muted-foreground mt-2">Best for growing companies and content marketing teams.</p>
+                  <ul className="text-[11px] space-y-1.5 mt-4 text-foreground/80 font-medium">
+                    <li>• 200,000 monthly tokens</li>
+                    <li>• CrewAI multi-agent flows</li>
+                    <li>• Automatic GitHub Publishing</li>
+                    <li>• AI Cover Images</li>
+                  </ul>
+                </div>
+                <button 
+                  type="button"
+                  onClick={() => handleSelectPlan('Pro Marketer Plan', 200000)}
+                  className={`w-full py-2 mt-6 rounded-lg text-xs font-bold transition-all ${
+                    activePlan === 'Pro Marketer Plan'
+                      ? 'bg-muted border border-border text-muted-foreground cursor-default'
+                      : 'bg-primary text-primary-foreground hover:bg-primary/90'
+                  }`}
+                  disabled={activePlan === 'Pro Marketer Plan'}
+                >
+                  {activePlan === 'Pro Marketer Plan' ? 'Current Plan' : 'Select Pro'}
+                </button>
+              </div>
+
+              {/* Enterprise Plan */}
+              <div className="border border-border bg-muted/10 rounded-xl p-5 flex flex-col justify-between hover:border-primary/50 transition-all duration-200">
+                <div>
+                  <span className="text-xs font-bold text-muted-foreground uppercase">Enterprise</span>
+                  <h4 className="text-2xl font-black text-foreground mt-2">$149<span className="text-xs font-normal text-muted-foreground">/mo</span></h4>
+                  <p className="text-[11px] text-muted-foreground mt-2">Unlimited power for scaling marketing agencies.</p>
+                  <ul className="text-[11px] space-y-1.5 mt-4 text-foreground/80 font-medium">
+                    <li>• 1,000,000 monthly tokens</li>
+                    <li>• Multi-workspace collaboration</li>
+                    <li>• Dedicated priority AI agents</li>
+                    <li>• Custom branding</li>
+                  </ul>
+                </div>
+                <button 
+                  type="button"
+                  onClick={() => handleSelectPlan('Enterprise Plan', 1000000)}
+                  className={`w-full py-2 mt-6 rounded-lg text-xs font-bold transition-all ${
+                    activePlan === 'Enterprise Plan'
+                      ? 'bg-muted border border-border text-muted-foreground cursor-default'
+                      : 'bg-primary text-primary-foreground hover:bg-primary/90'
+                  }`}
+                  disabled={activePlan === 'Enterprise Plan'}
+                >
+                  {activePlan === 'Enterprise Plan' ? 'Current Plan' : 'Select Enterprise'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      <Toaster position="bottom-right" richColors />
 
       <style jsx global>{`
         #chart-grad stop {

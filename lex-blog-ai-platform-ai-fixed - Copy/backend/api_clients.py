@@ -1,4 +1,4 @@
-"""AI and analysis services for LexBlog AI.
+"""AI and analysis services for ASMBlog AI.
 
 This version intentionally avoids CrewAI/tools so the project runs cleanly on Windows.
 Add your real keys in backend/.env. If no key is present, the app returns useful mock content
@@ -36,7 +36,7 @@ class GroqClient:
         self,
         prompt: str,
         *,
-        system: str = "You are BlogGen AI, an expert content writing assistant.",
+        system: str = "You are ASMBlog AI, an expert content writing assistant.",
         max_tokens: int = 1800,
         temperature: float = 0.7,
     ) -> str:

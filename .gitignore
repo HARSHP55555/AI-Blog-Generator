@@ -1,0 +1,22 @@
+# Frontend ignores (Next.js/React)
+lex-blog-ai-platform-ai-fixed - Copy/node_modules/
+lex-blog-ai-platform-ai-fixed - Copy/.next/
+lex-blog-ai-platform-ai-fixed - Copy/out/
+lex-blog-ai-platform-ai-fixed - Copy/build/
+lex-blog-ai-platform-ai-fixed - Copy/.DS_Store
+
+# Backend ignores (Python/FastAPI)
+**/__pycache__/
+*.pyc
+lex-blog-ai-platform-ai-fixed - Copy/backend/.env
+lex-blog-ai-platform-ai-fixed - Copy/backend/venv/
+lex-blog-ai-platform-ai-fixed - Copy/backend/env/
+
+# Editor config files
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp

@@ -1,4 +1,4 @@
-"""Direct AI workflow for BlogGen AI.
+"""Direct AI workflow for ASMBlog AI.
 
 No CrewAI dependency is required in this version. The workflow still behaves like
 multiple agents: title, structure, writer, intro, conclusion, humanizer, SEO,
@@ -33,7 +33,7 @@ class BlogRequest(BaseModel):
 
 
 GENERAL_SYSTEM_PROMPT = """
-You are BlogGen AI, an expert blog writing assistant.
+You are ASMBlog AI, an expert blog writing assistant.
 Write informative, engaging, and high-quality blog posts.
 Avoid deceptive claims, guarantees, or high-pressure sales pitches.
 Use clear, human, professional English.
@@ -223,5 +223,5 @@ Rules:
         }
 
     except Exception as exc:
-        logger.exception("Error in LexBlog AI workflow")
+        logger.exception("Error in ASMBlog AI workflow")
         yield {"type": "error", "message": str(exc)}

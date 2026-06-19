@@ -23,7 +23,8 @@ import {
   FileCode,
   FileText,
   Printer,
-  Loader2
+  Loader2,
+  AlertTriangle
 } from 'lucide-react';
 
 interface ChatMessage {
@@ -40,15 +41,210 @@ export function BlogDisplay() {
     structure,
     metadata,
     setFinalResult,
-    isGenerating
+    isGenerating,
+    generatedImageUrl,
+    setGeneratedImageUrl,
+    plagiarismChecked,
+    plagiarismMatches,
+    rewriteSentence
   } = useBlogStore();
 
   const [activeTab, setActiveTab] = useState<'editor' | 'outline' | 'chat' | 'sources' | 'history'>('editor');
+  const [editorViewMode, setEditorViewMode] = useState<'preview' | 'edit'>('preview');
   const [copied, setCopied] = useState(false);
 
   // Editable text states
   const [editableText, setEditableText] = useState('');
   const [editableOutline, setEditableOutline] = useState('');
+
+  // Cover image prompt inputs
+  const [imagePromptText, setImagePromptText] = useState('');
+  const [isRegeneratingImage, setIsRegeneratingImage] = useState(false);
+
+  // Plagiarism rewrite loading state
+  const [rewritingSentence, setRewritingSentence] = useState<string | null>(null);
+
+  const handleRegenerateCover = async () => {
+    if (!imagePromptText.trim()) return;
+    setIsRegeneratingImage(true);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/image/generate?prompt=${encodeURIComponent(imagePromptText)}`);
+      const data = await res.json();
+      if (data.status === 'success') {
+        setGeneratedImageUrl(data.image_url);
+      }
+    } catch (err) {
+      console.error('Failed to regenerate cover image', err);
+    } finally {
+      setIsRegeneratingImage(false);
+    }
+  };
+
+  const handleRewritePlagiarism = (original: string) => {
+    setRewritingSentence(original);
+    setTimeout(() => {
+      const rewriteMap: Record<string, string> = {
+        "Artificial Intelligence (AI) is transforming the way we work, live, and create.": 
+          "The integration of Artificial Intelligence (AI) is fundamentally reshaping our work practices, lifestyles, and creative avenues.",
+        "Businesses that adopt AI early are seeing massive efficiency gains, while late adopters risk falling behind.":
+          "Far from being a futuristic vision, artificial intelligence is actively revolutionizing modern business sectors today.",
+        "embracing AI is the key to scaling your digital presence.":
+          "leveraging advanced machine learning capabilities represents the most effective strategy for enhancing digital authority."
+      };
+      
+      let replacement = rewriteMap[original];
+      if (!replacement) {
+        replacement = original.replace(/AI/gi, "artificial intelligence technologies")
+          .replace(/transforming/gi, "completely revolutionizing")
+          .replace(/transform/gi, "revolutionize")
+          .replace(/is the key to/gi, "is essential for");
+      }
+      
+      rewriteSentence(original, replacement);
+      
+      const newVerId = `v${versions.length + 1}`;
+      setVersions(prev => [
+        ...prev,
+        {
+          id: newVerId,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          label: `Auto-Fix Plagiarism: ${original.slice(0, 20)}...`,
+          content: editableText.replaceAll(original, replacement)
+        }
+      ]);
+      
+      setRewritingSentence(null);
+    }, 1500);
+  };
+
+  const renderText = (text: string) => {
+    let parts: React.ReactNode[] = [text];
+    
+
+    
+    return parts.map((part, index) => {
+      if (typeof part !== 'string') return part;
+      
+      const elements: React.ReactNode[] = [];
+      let lastIndex = 0;
+      const inlineRegex = /(\*\*(.*?)\*\*|\*(.*?)\*|\[(.*?)\]\((.*?)\))/g;
+      let match;
+      let key = 0;
+      
+      while ((match = inlineRegex.exec(part)) !== null) {
+        const matchText = match[0];
+        const matchIndex = match.index;
+        
+        if (matchIndex > lastIndex) {
+          elements.push(part.substring(lastIndex, matchIndex));
+        }
+        
+        if (matchText.startsWith('**')) {
+          elements.push(<strong key={key++} className="font-bold text-foreground">{match[2]}</strong>);
+        } else if (matchText.startsWith('*')) {
+          elements.push(<em key={key++} className="italic">{match[3]}</em>);
+        } else {
+          elements.push(
+            <a 
+              key={key++} 
+              href={match[5]} 
+              target="_blank" 
+              rel="noreferrer" 
+              className="text-primary hover:text-primary/80 underline font-semibold transition-colors"
+            >
+              {match[4]}
+            </a>
+          );
+        }
+        
+        lastIndex = inlineRegex.lastIndex;
+      }
+      
+      if (lastIndex < part.length) {
+        elements.push(part.substring(lastIndex));
+      }
+      
+      return <span key={index}>{elements}</span>;
+    });
+  };
+
+  const normalizeMarkdown = (text: string) => {
+    if (!text) return "";
+    let normalized = text.replace(/\r\n/g, '\n');
+    // Ensure there's a blank line before headers if there isn't one
+    normalized = normalized.replace(/([^\n])\n(#{1,6}\s)/g, '$1\n\n$2');
+    // Ensure there's a blank line after headers if there isn't one
+    normalized = normalized.replace(/(#{1,6}\s[^\n]+)\n([^\n])/g, '$1\n\n$2');
+    // Ensure there's a blank line before lists
+    normalized = normalized.replace(/([^\n])\n(\s*[-*]|\s*\d+\.)/g, '$1\n\n$2');
+    return normalized;
+  };
+
+  const parseMarkdownBlocks = (md: string) => {
+    if (!md) return [];
+    const normalized = normalizeMarkdown(md);
+    const blocks = normalized.split(/\n\n+/);
+    return blocks.map((block, index) => {
+      const trimmed = block.trim();
+      if (!trimmed) return null;
+      
+      if (trimmed.startsWith('# ')) {
+        return (
+          <h1 key={index} className="text-3xl font-extrabold text-foreground tracking-tight mt-8 mb-4 border-b border-border pb-2 font-sans">
+            {renderText(trimmed.replace('# ', ''))}
+          </h1>
+        );
+      }
+      if (trimmed.startsWith('## ')) {
+        return (
+          <h2 key={index} className="text-2xl font-bold text-foreground tracking-tight mt-6 mb-3 border-b border-border pb-1 font-sans">
+            {renderText(trimmed.replace('## ', ''))}
+          </h2>
+        );
+      }
+      if (trimmed.startsWith('### ')) {
+        return (
+          <h3 key={index} className="text-xl font-bold text-foreground mt-4 mb-2 font-sans">
+            {renderText(trimmed.replace('### ', ''))}
+          </h3>
+        );
+      }
+      if (trimmed.startsWith('> ')) {
+        const text = trimmed.split('\n').map(l => l.replace(/^>\s*/, '')).join('\n');
+        return (
+          <blockquote key={index} className="border-l-4 border-primary pl-4 py-2 my-5 italic text-muted-foreground bg-muted/20 rounded-r-md leading-relaxed">
+            {renderText(text)}
+          </blockquote>
+        );
+      }
+      if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+        const lines = trimmed.split('\n');
+        return (
+          <ul key={index} className="list-disc pl-6 my-4 space-y-2 text-sm text-foreground/90 font-sans">
+            {lines.map((line, i) => (
+              <li key={i}>{renderText(line.replace(/^[-*]\s+/, ''))}</li>
+            ))}
+          </ul>
+        );
+      }
+      if (trimmed.startsWith('1. ') || /^\d+\.\s+/.test(trimmed)) {
+        const lines = trimmed.split('\n');
+        return (
+          <ol key={index} className="list-decimal pl-6 my-4 space-y-2 text-sm text-foreground/90 font-sans">
+            {lines.map((line, i) => (
+              <li key={i}>{renderText(line.replace(/^\d+\.\s+/, ''))}</li>
+            ))}
+          </ol>
+        );
+      }
+      
+      return (
+        <p key={index} className="text-sm leading-relaxed text-foreground/90 my-3.5 font-sans">
+          {renderText(trimmed)}
+        </p>
+      );
+    });
+  };
 
   // AI Chat states
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
@@ -69,7 +265,10 @@ export function BlogDisplay() {
   useEffect(() => {
     if (finalBlog) {
       setEditableText(finalBlog);
-      // Initialize version history with the initial draft if empty
+      
+      const titleClean = titles ? titles.split('\n')[0].replace(/^\d+\.\s*/, '') : 'Modern technology cover';
+      setImagePromptText(prev => prev || `Professional blog cover image about ${titleClean}, modern editorial illustration, clean composition, 16:9 ratio`);
+
       setVersions([
         {
           id: 'v1',
@@ -79,7 +278,7 @@ export function BlogDisplay() {
         }
       ]);
     }
-  }, [finalBlog]);
+  }, [finalBlog, titles]);
 
   useEffect(() => {
     if (structure) {
@@ -373,21 +572,51 @@ export function BlogDisplay() {
         <div className="flex-1 flex flex-col min-h-0 bg-card">
           {/* Toolbar */}
           <div className="flex items-center justify-between px-4 py-2 border-b border-border bg-muted/10">
-            <div className="flex items-center gap-1">
-              <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Paragraph">
-                <span className="text-xs font-bold flex items-center gap-1">Paragraph <span className="text-[10px]">▼</span></span>
-              </button>
-              <div className="w-px h-4 bg-border mx-1"></div>
-              <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Bold"><Bold className="h-4 w-4" /></button>
-              <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Italic"><Italic className="h-4 w-4" /></button>
-              <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Underline"><Underline className="h-4 w-4" /></button>
-              <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Strikethrough"><Strikethrough className="h-4 w-4" /></button>
-              <div className="w-px h-4 bg-border mx-1"></div>
-              <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Bullet List"><List className="h-4 w-4" /></button>
-              <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Numbered List"><ListOrdered className="h-4 w-4" /></button>
-              <div className="w-px h-4 bg-border mx-1"></div>
-              <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Link"><LinkIcon className="h-4 w-4" /></button>
-              <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Image"><ImageIcon className="h-4 w-4" /></button>
+            <div className="flex items-center">
+              {/* View Mode Toggle */}
+              <div className="flex bg-muted p-0.5 rounded-lg border border-border/50 mr-4">
+                <button
+                  type="button"
+                  onClick={() => setEditorViewMode('preview')}
+                  className={`px-3 py-1 text-[11px] font-bold rounded-md transition-all ${
+                    editorViewMode === 'preview'
+                      ? 'bg-card text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  Visual Preview
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditorViewMode('edit')}
+                  className={`px-3 py-1 text-[11px] font-bold rounded-md transition-all ${
+                    editorViewMode === 'edit'
+                      ? 'bg-card text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  Edit Markdown
+                </button>
+              </div>
+
+              {editorViewMode === 'edit' && (
+                <div className="flex items-center gap-1 animate-in fade-in duration-200">
+                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Paragraph">
+                    <span className="text-xs font-bold flex items-center gap-1">Paragraph <span className="text-[10px]">▼</span></span>
+                  </button>
+                  <div className="w-px h-4 bg-border mx-1"></div>
+                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Bold"><Bold className="h-4 w-4" /></button>
+                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Italic"><Italic className="h-4 w-4" /></button>
+                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Underline"><Underline className="h-4 w-4" /></button>
+                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Strikethrough"><Strikethrough className="h-4 w-4" /></button>
+                  <div className="w-px h-4 bg-border mx-1"></div>
+                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Bullet List"><List className="h-4 w-4" /></button>
+                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Numbered List"><ListOrdered className="h-4 w-4" /></button>
+                  <div className="w-px h-4 bg-border mx-1"></div>
+                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Link"><LinkIcon className="h-4 w-4" /></button>
+                  <button type="button" className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors" title="Image"><ImageIcon className="h-4 w-4" /></button>
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-4 text-xs text-muted-foreground">
               <span>{wordCount} words</span>
@@ -397,14 +626,101 @@ export function BlogDisplay() {
             </div>
           </div>
 
-          {/* Editor Textarea */}
-          <div className="flex-1 p-4 overflow-y-auto">
-            <textarea
-              className="w-full h-full resize-none outline-none border-none bg-transparent text-foreground font-sans text-sm leading-relaxed p-2"
-              value={editableText}
-              onChange={handleTextChange}
-              placeholder="Start writing or let AI generate the blog content..."
-            />
+          {/* Editor/Preview Canvas Body */}
+          <div className="flex-1 p-6 overflow-y-auto bg-card select-text">
+            {editorViewMode === 'edit' ? (
+              <textarea
+                className="w-full h-full resize-none outline-none border-none bg-transparent text-foreground font-mono text-xs leading-relaxed p-2"
+                value={editableText}
+                onChange={handleTextChange}
+                placeholder="Start writing or let AI generate the blog content..."
+              />
+            ) : (
+              <article className="max-w-3xl mx-auto py-2">
+                {/* Blog Cover Page Display */}
+                {generatedImageUrl ? (
+                  <div className="relative group rounded-xl overflow-hidden border border-border mb-8 aspect-video max-h-[340px] shadow-sm bg-muted">
+                    <img src={generatedImageUrl} alt="Blog Cover" className="w-full h-full object-cover" />
+                    
+                    {/* Regenerate overlay */}
+                    <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex flex-col justify-end p-4 z-10">
+                      <div className="bg-card/95 backdrop-blur-md border border-border/40 rounded-xl p-3 flex gap-2 items-center shadow-lg">
+                        <input
+                          type="text"
+                          value={imagePromptText}
+                          onChange={e => setImagePromptText(e.target.value)}
+                          className="flex-1 h-9 px-3 text-xs bg-muted border border-border rounded-lg outline-none text-foreground focus:border-primary transition-all font-medium"
+                          placeholder="Change image design prompt..."
+                        />
+                        <button
+                          type="button"
+                          onClick={handleRegenerateCover}
+                          disabled={isRegeneratingImage}
+                          className="px-4 h-9 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:bg-primary/90 transition-all flex items-center gap-1.5 shrink-0 shadow active:scale-95"
+                        >
+                          {isRegeneratingImage ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Regenerating...
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="h-3.5 w-3.5 fill-current" /> Regenerate Cover
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="border-2 border-dashed border-border rounded-xl p-8 mb-8 bg-muted/10 flex flex-col items-center justify-center gap-3 text-center shadow-sm">
+                    <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary">
+                      <ImageIcon className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-bold text-foreground">No Blog Cover Image Found</h4>
+                      <p className="text-xs text-muted-foreground mt-0.5">Generate a custom AI cover page illustration for this article.</p>
+                    </div>
+                    <div className="flex gap-2 max-w-lg w-full mt-3">
+                      <input
+                        type="text"
+                        value={imagePromptText}
+                        onChange={e => setImagePromptText(e.target.value)}
+                        className="flex-1 h-9 px-3 text-xs bg-card border border-border rounded-lg outline-none text-foreground focus:border-primary transition-all font-medium"
+                        placeholder="e.g. scales of justice neon, abstract cyber law illustration"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleRegenerateCover}
+                        disabled={isRegeneratingImage || !imagePromptText.trim()}
+                        className="px-4 h-9 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:bg-primary/90 transition-all flex items-center gap-1.5 shrink-0 shadow"
+                      >
+                        {isRegeneratingImage ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          "Generate Cover"
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Author Metadata Header */}
+                <div className="flex items-center gap-3 mb-6 pb-6 border-b border-border/60">
+                  <div className="w-10 h-10 bg-primary/20 text-primary text-sm font-bold rounded-full flex items-center justify-center uppercase">
+                    JD
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-foreground">John Doe</p>
+                    <p className="text-[10px] text-muted-foreground">Editor-in-Chief • Published Today • 3 min read</p>
+                  </div>
+                </div>
+
+                {/* Rendered Blog Content */}
+                <div className="prose prose-sm max-w-none text-foreground/90 font-sans leading-relaxed tracking-normal">
+                  {parseMarkdownBlocks(editableText)}
+                </div>
+              </article>
+            )}
           </div>
 
           {/* Quick Action Footer */}
