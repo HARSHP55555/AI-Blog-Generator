@@ -5,7 +5,8 @@ from dotenv import load_dotenv
 from pymongo import MongoClient
 
 # Ensure environment variables are loaded (especially if imported before main.py loads them)
-load_dotenv()
+env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+load_dotenv(dotenv_path=env_path)
 
 DB_DIR = os.path.dirname(os.path.abspath(__file__))
 

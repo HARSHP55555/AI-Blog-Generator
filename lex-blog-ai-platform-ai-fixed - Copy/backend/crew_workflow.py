@@ -58,7 +58,16 @@ async def _emit(step_number: int, step_name: str, progress: int, message: str) -
 async def run_blog_workflow(blog_request: BlogRequest) -> AsyncGenerator[Dict, None]:
     """Run the legal-blog workflow and stream progress events."""
     try:
-        topic = blog_request.topic.strip()
+        raw_topic = blog_request.topic.strip()
+        topic = raw_topic
+        custom_instructions = ""
+        
+        # Check if writing instructions are appended in the topic string
+        if "[Writing Instructions]:" in raw_topic:
+            parts = raw_topic.split("[Writing Instructions]:")
+            topic = parts[0].strip()
+            custom_instructions = parts[1].strip()
+
         keywords_str = ", ".join(blog_request.keywords) if blog_request.keywords else topic
         audience = blog_request.target_audience or "general readers"
         word_count = blog_request.word_count or 750
@@ -96,7 +105,11 @@ Must include:
 - 5 main headings with short subpoints
 - Conclusion
 - No advertising language
-""".strip()
+"""
+        if custom_instructions:
+            structure_prompt += f"\n- Additional Custom Formatting and Section Rules:\n{custom_instructions}\n"
+        structure_prompt = structure_prompt.strip()
+
         structure = await groq_client.generate_content(structure_prompt, system=GENERAL_SYSTEM_PROMPT, max_tokens=700)
         yield {"type": "step_complete", "step_number": 2, "step_name": "Create Blog Structure", "content": structure}
         await asyncio.sleep(0.15)
@@ -104,27 +117,30 @@ Must include:
         # 3 Full Blog
         yield await _emit(3, "Write Blog Post", 38, "Writing the full blog post with authentic, engaging information...")
         blog_prompt = f"""
-Write a complete blog post using the structure below.
+Write a complete, high-quality, and detailed blog post based on the structure below.
 
 Topic: {topic}
 Keywords: {keywords_str}
 Audience: {audience}
 Tone: {blog_request.tone}
 Target length: {word_count} words
+"""
+        if custom_instructions:
+            blog_prompt += f"\nWriting Instructions to follow:\n{custom_instructions}\n"
 
-Structure:
+        blog_prompt += f"""
+Structure to follow:
 {structure}
 
 Rules:
-- Write between 600 and 850 words unless the target length says otherwise.
+- Write a highly comprehensive and engaging blog post of approximately {word_count} words. Do not truncate the content.
 - Format the blog with professional blogging standards: use clear, hierarchy-based Markdown headings (## and ###).
-- Separate all paragraphs and sections with clean spacing (double newlines).
+- Separate all paragraphs, lists, and sections with double newlines (\n\n). Do not use non-breaking space characters like '&nbsp;' or ' ' for empty lines.
 - Avoid clumped text. Use lists (bullet or numbered) for steps or details.
 - Avoid over-promotional language. Focus on educational, informative, and engaging content.
-- Keep language simple and human.
-- Include general awareness, tips, guidelines and practical steps.
+- Keep language simple, readable, and human-like.
+- Include general awareness, tips, guidelines, and practical steps.
 - Do not invent false claims, statistics, or fake reviews.
-- Keep it educational and engaging.
 """.strip()
         raw_blog = await groq_client.generate_content(blog_prompt, system=GENERAL_SYSTEM_PROMPT, max_tokens=2300)
         yield {"type": "step_complete", "step_number": 3, "step_name": "Write Blog Post", "content": raw_blog[:600] + "..."}
@@ -172,8 +188,7 @@ Blog:
         # 6 Humanize + final compose
         yield await _emit(6, "Humanize Blog", 74, "Making the article natural, readable and professional...")
         humanize_prompt = f"""
-Rewrite and polish this full blog for human readability.
-Use this revised introduction and conclusion.
+Rewrite, polish, and optimize the following full blog post for human readability, flow, and professional blogging format.
 
 Revised Introduction:
 {intro}
@@ -183,13 +198,17 @@ Original Blog Body:
 
 Revised Conclusion:
 {conclusion}
+"""
+        if custom_instructions:
+            humanize_prompt += f"\nImportant: Ensure all requested sections (such as FAQs, Key Takeaways, CTAs, or internal links) from the instructions below are preserved and fully written out in the final output:\n{custom_instructions}\n"
 
-Rules:
-- Preserve meaning.
-- Remove robotic wording and AI clichés.
+        humanize_prompt += f"""
+Rules for Polishing:
+- Combine the revised introduction, the original blog body, and the revised conclusion into one unified, cohesive blog post.
 - Ensure the final output follows a clean, professional blogging layout with hierarchical headings (## and ###) and proper paragraph spacing (double newlines).
-- Avoid over-promotional/sales-pitch language.
-- Keep final output around {word_count} words.
+- Avoid robotic wording, AI clichés (e.g., "in today's fast-paced world", "delve", "testament to"), and over-promotional sales language.
+- Keep the final output length around {word_count} words.
+- Return ONLY the final polished blog post. Do not add intro/outro notes (like "Here is the polished blog post:").
 """.strip()
         final_blog = await groq_client.generate_content(humanize_prompt, system=GENERAL_SYSTEM_PROMPT, max_tokens=2600)
         yield {"type": "step_complete", "step_number": 6, "step_name": "Humanize Blog", "content": final_blog[:600] + "..."}

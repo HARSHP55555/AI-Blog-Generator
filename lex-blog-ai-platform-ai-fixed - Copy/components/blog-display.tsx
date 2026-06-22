@@ -707,6 +707,7 @@ export function BlogDisplay() {
                 <div className="flex items-center gap-1 animate-in fade-in duration-200">
                   <div className="relative inline-block text-left">
                     <select
+                      defaultValue=""
                       onChange={(e) => {
                         if (e.target.value) {
                           applyFormatting(e.target.value as any);
@@ -715,7 +716,7 @@ export function BlogDisplay() {
                       }}
                       className="bg-transparent border border-border rounded-lg text-xs font-bold text-muted-foreground hover:text-foreground outline-none cursor-pointer p-1.5 w-28"
                     >
-                      <option value="" disabled selected>Paragraph</option>
+                      <option value="" disabled>Paragraph</option>
                       <option value="paragraph">Paragraph</option>
                       <option value="heading1">Heading 1</option>
                       <option value="heading2">Heading 2</option>

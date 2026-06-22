@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from crew_workflow import BlogRequest as WorkflowBlogRequest
 from crew_workflow import run_blog_workflow, groq_client
+from api_clients import GeminiClient
 import db_store
 
 load_dotenv()
@@ -96,6 +97,24 @@ async def health_check():
         "service": "ASMBlog AI Backend",
         "groq_configured": bool(groq_key) and not groq_key.startswith("your_"),
     }
+
+
+@app.get("/api/gemini/test")
+async def test_gemini():
+    client = GeminiClient()
+    result = await client.analyze_content("This is a test blog about AI in healthcare.")
+    return result
+
+
+class GeminiAnalyzeRequest(BaseModel):
+    content: str
+
+
+@app.post("/api/gemini/analyze")
+async def analyze_with_gemini(request: GeminiAnalyzeRequest):
+    client = GeminiClient()
+    result = await client.analyze_content(request.content)
+    return result
 
 
 @app.websocket("/ws/blog-workflow")
