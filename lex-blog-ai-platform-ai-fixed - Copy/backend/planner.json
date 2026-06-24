@@ -1,0 +1,37 @@
+[
+  {
+    "id": "e1",
+    "title": "Content Audit Refresh",
+    "date": "2026-06-18",
+    "time": "09:00 AM",
+    "type": "audit"
+  },
+  {
+    "id": "e2",
+    "title": "Publish: scaling React Native",
+    "date": "2026-06-20",
+    "time": "10:30 AM",
+    "type": "publish"
+  },
+  {
+    "id": "e3",
+    "title": "Drafting: Next.js 16 Guide",
+    "date": "2026-06-22",
+    "time": "02:00 PM",
+    "type": "draft"
+  },
+  {
+    "id": "e4",
+    "title": "SEO Keyword Audit",
+    "date": "2026-06-25",
+    "time": "11:00 AM",
+    "type": "audit"
+  },
+  {
+    "id": "evt-1782192565775",
+    "title": "Cyber security",
+    "date": "2026-06-30",
+    "time": "09:00 AM",
+    "type": "publish"
+  }
+]
