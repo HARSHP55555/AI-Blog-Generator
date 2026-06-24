@@ -1310,7 +1310,7 @@ export default function Home() {
             </section>
 
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-6 bg-card rounded-xl border border-border card-elevation-2 p-6 flex flex-col justify-between">
+              <div className="lg:col-span-6 bg-card rounded-xl border border-border card-elevation-2 p-6 flex flex-col h-[420px]">
                 <div className="flex justify-between items-center border-b border-border pb-4 mb-4">
                   <div>
                     <h3 className="text-base font-semibold text-foreground">{chartData.title}</h3>
@@ -1344,37 +1344,43 @@ export default function Home() {
                   </div>
                 </div>
 
-                <div className="relative h-[160px] w-[calc(100%-48px)] ml-12 flex flex-col justify-end">
-                  <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
-                    {[100, 75, 50, 25, 0].map((percent, idx) => {
-                      const val = Math.round(chartData.minVal + (chartData.maxVal - chartData.minVal) * (percent / 100));
-                      return (
-                        <div key={idx} className="relative flex items-center w-full">
-                          <span className="absolute -left-12 text-[10px] font-bold text-muted-foreground w-10 text-right">
-                            {val}
-                          </span>
-                          <div className="border-t border-border/40 w-full h-0"></div>
-                        </div>
-                      );
-                    })}
+                <div className="flex-1 flex flex-col min-h-0">
+                  {/* Graph Area */}
+                  <div className="relative flex-1 min-h-0 w-[calc(100%-48px)] ml-12">
+                    {/* Y-axis Grid Lines */}
+                    <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
+                      {[100, 75, 50, 25, 0].map((percent, idx) => {
+                        const val = Math.round(chartData.minVal + (chartData.maxVal - chartData.minVal) * (percent / 100));
+                        return (
+                          <div key={idx} className="relative flex items-center w-full h-0">
+                            <span className="absolute -left-12 text-[10px] font-bold text-muted-foreground w-10 text-right pr-2">
+                              {val}
+                            </span>
+                            <div className="border-t border-border/40 w-full"></div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* SVG Line Graph */}
+                    <svg className="absolute inset-0 h-full w-full" preserveAspectRatio="none" viewBox="0 0 100 100">
+                      <defs>
+                        <linearGradient id="chart-grad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={chartData.stroke} stopOpacity="0.4" />
+                          <stop offset="100%" stopColor={chartData.stroke} stopOpacity="0.0" />
+                        </linearGradient>
+                      </defs>
+                      {chartData.areaPath && (
+                        <path className="opacity-40 transition-all duration-500" d={chartData.areaPath} fill="url(#chart-grad)"></path>
+                      )}
+                      {chartData.path && (
+                        <path className="fill-none transition-all duration-500" style={{ color: chartData.stroke }} d={chartData.path} stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"></path>
+                      )}
+                    </svg>
                   </div>
 
-                  <svg className="absolute inset-0 h-[140px] w-full" preserveAspectRatio="none" viewBox="0 0 100 100">
-                    <defs>
-                      <linearGradient id="chart-grad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor={chartData.stroke} stopOpacity="0.4" />
-                        <stop offset="100%" stopColor={chartData.stroke} stopOpacity="0.0" />
-                      </linearGradient>
-                    </defs>
-                    {chartData.areaPath && (
-                      <path className="opacity-40 transition-all duration-500" d={chartData.areaPath} fill="url(#chart-grad)"></path>
-                    )}
-                    {chartData.path && (
-                      <path className="fill-none transition-all duration-500" style={{ color: chartData.stroke }} d={chartData.path} stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"></path>
-                    )}
-                  </svg>
-
-                  <div className="flex justify-between w-full mt-4 text-xs font-semibold text-muted-foreground px-2">
+                  {/* X-axis Labels */}
+                  <div className="flex justify-between w-[calc(100%-48px)] ml-12 mt-4 text-xs font-semibold text-muted-foreground px-2">
                     {chartData.labels.map((lbl, idx) => (
                       <span key={idx}>{lbl}</span>
                     ))}
@@ -1382,7 +1388,7 @@ export default function Home() {
                 </div>
               </div>
 
-              <div className="lg:col-span-6 bg-card rounded-xl border border-border card-elevation-2 p-6 flex flex-col h-full">
+              <div className="lg:col-span-6 bg-card rounded-xl border border-border card-elevation-2 p-6 flex flex-col h-[420px]">
                 <div className="flex justify-between items-center border-b border-border pb-4 mb-4">
                   <h3 className="text-base font-semibold text-foreground">Recent Activity</h3>
                   <div className="flex bg-muted p-0.5 rounded-lg border border-border/50 select-none">
