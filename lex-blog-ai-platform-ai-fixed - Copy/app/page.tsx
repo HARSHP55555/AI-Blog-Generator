@@ -51,8 +51,16 @@ import {
   ShieldCheck,
   GitBranch,
   Globe,
-  ArrowUpRight
+  ArrowUpRight,
+  LogOut
 } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8000';
 
@@ -1202,18 +1210,66 @@ export default function Home() {
             </button>
 
             <div className="flex items-center gap-1 border-l border-border pl-4">
-              <button className="text-muted-foreground hover:bg-muted rounded-full p-2 relative">
-                <Bell className="h-5 w-5" />
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-destructive rounded-full"></span>
-              </button>
-              <button className="text-muted-foreground hover:bg-muted rounded-full p-2">
-                <HelpCircle className="h-5 w-5" />
-              </button>
-              <button className="ml-2 w-9 h-9 rounded-full overflow-hidden border border-border hover:ring-2 hover:ring-primary hover:ring-offset-2 transition-all">
-                <div className="w-full h-full bg-primary/20 flex items-center justify-center font-bold text-sm text-primary">
-                  {((firstName.charAt(0) + lastName.charAt(0)).toUpperCase()) || 'JD'}
-                </div>
-              </button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    aria-label="Open profile menu"
+                    className="ml-2 w-9 h-9 rounded-full overflow-hidden border border-border hover:ring-2 hover:ring-primary hover:ring-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-all data-[state=open]:ring-2 data-[state=open]:ring-primary data-[state=open]:ring-offset-2"
+                  >
+                    <div className="w-full h-full bg-primary/20 flex items-center justify-center font-bold text-sm text-primary">
+                      {((firstName.charAt(0) + lastName.charAt(0)).toUpperCase()) || 'JD'}
+                    </div>
+                  </button>
+                </DropdownMenuTrigger>
+
+                <DropdownMenuContent
+                  align="end"
+                  sideOffset={10}
+                  className="w-72 p-0 rounded-2xl border border-border bg-popover shadow-xl"
+                >
+                  {/* Profile header */}
+                  <div className="flex items-center gap-4 px-4 py-4">
+                    <div className="w-14 h-14 shrink-0 rounded-full bg-primary/15 flex items-center justify-center font-bold text-lg text-primary">
+                      {((firstName.charAt(0) + lastName.charAt(0)).toUpperCase()) || 'JD'}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-base font-bold text-foreground truncate">
+                        {firstName} {lastName}
+                      </p>
+                      <p className="text-sm text-muted-foreground truncate">{email}</p>
+                      <span className="mt-1.5 inline-flex items-center px-2.5 py-0.5 rounded-md bg-primary/10 text-primary text-xs font-semibold">
+                        Admin
+                      </span>
+                    </div>
+                  </div>
+
+                  <DropdownMenuSeparator className="mx-3 my-0" />
+
+                  {/* Menu items */}
+                  <div className="p-2">
+                    <DropdownMenuItem
+                      onSelect={() => setActiveTab('settings')}
+                      className="gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-foreground cursor-pointer focus:bg-primary/10 focus:text-primary [&_svg]:size-5 [&_svg]:text-muted-foreground focus:[&_svg]:text-primary transition-colors"
+                    >
+                      <Settings />
+                      Settings
+                    </DropdownMenuItem>
+
+                    <DropdownMenuSeparator className="my-1" />
+
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onSelect={() => {
+                        window.location.href = '/auth';
+                      }}
+                      className="gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-destructive cursor-pointer focus:bg-destructive/10 focus:text-destructive [&_svg]:size-5 [&_svg]:!text-destructive transition-colors"
+                    >
+                      <LogOut />
+                      Logout
+                    </DropdownMenuItem>
+                  </div>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
         </header>
