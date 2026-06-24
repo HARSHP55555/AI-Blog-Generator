@@ -110,6 +110,90 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
+/* ── Auth feature (BlogCreator Login page) design tokens ──────────────
+   Additive, global. The brand scale, shadows, animations and gradient
+   utilities below are only referenced by /auth components, so they do
+   not affect the dashboard. */
+@theme {
+  --color-brand-50: #f5f3ff;
+  --color-brand-100: #ede9fe;
+  --color-brand-200: #ddd6fe;
+  --color-brand-300: #c4b5fd;
+  --color-brand-400: #a78bfa;
+  --color-brand-500: #8b5cf6;
+  --color-brand-600: #7c3aed;
+  --color-brand-700: #6d28d9;
+  --color-brand-800: #5b21b6;
+  --color-brand-900: #4c1d95;
+
+  --shadow-soft: 0 1px 3px rgba(16, 24, 40, 0.04), 0 1px 2px rgba(16, 24, 40, 0.06);
+  --shadow-card: 0 24px 60px -20px rgba(76, 29, 149, 0.18), 0 8px 24px -12px rgba(16, 24, 40, 0.12);
+  --shadow-float: 0 16px 40px -12px rgba(76, 29, 149, 0.22), 0 4px 12px -4px rgba(16, 24, 40, 0.1);
+  --shadow-glow: 0 8px 30px -8px rgba(124, 58, 237, 0.45);
+
+  --animate-fade-up: fade-up 0.6s ease-out both;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-gradient-pan: gradient-pan 12s ease infinite;
+  --animate-shimmer: shimmer 2s infinite;
+}
+
+@keyframes fade-up {
+  0% { opacity: 0; transform: translateY(12px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+@keyframes gradient-pan {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+@keyframes shimmer {
+  100% { transform: translateX(100%); }
+}
+
+@utility text-gradient-brand {
+  background-image: linear-gradient(to right, var(--color-brand-500), var(--color-brand-600), #d946ef);
+  background-clip: text;
+  color: transparent;
+}
+@utility bg-gradient-brand {
+  background-image: linear-gradient(to bottom right, var(--color-brand-500), var(--color-brand-600), var(--color-brand-700));
+}
+@utility no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
+/* Scope the experimental auth palette to /auth only. @theme inline maps
+   --color-* → var(--*) at the use-site, so redefining the raw tokens here
+   re-tints semantic utilities (bg-secondary, text-muted-foreground, …)
+   for auth components without touching the dashboard's theme. */
+.auth-scope {
+  --background: hsl(250 50% 99%);
+  --foreground: hsl(224 30% 12%);
+  --card: hsl(0 0% 100%);
+  --card-foreground: hsl(224 30% 12%);
+  --popover: hsl(0 0% 100%);
+  --popover-foreground: hsl(224 30% 12%);
+  --primary: hsl(262 83% 58%);
+  --primary-foreground: hsl(0 0% 100%);
+  --secondary: hsl(250 60% 97%);
+  --secondary-foreground: hsl(262 50% 30%);
+  --muted: hsl(250 30% 96%);
+  --muted-foreground: hsl(224 12% 46%);
+  --accent: hsl(252 80% 96%);
+  --accent-foreground: hsl(262 60% 40%);
+  --destructive: hsl(0 72% 51%);
+  --destructive-foreground: hsl(0 0% 100%);
+  --border: hsl(250 25% 91%);
+  --input: hsl(250 25% 90%);
+  --ring: hsl(262 83% 62%);
+  --radius: 0.85rem;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

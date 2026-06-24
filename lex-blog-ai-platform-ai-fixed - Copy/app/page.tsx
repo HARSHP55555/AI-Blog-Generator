@@ -1005,7 +1005,7 @@ export default function Home() {
                     <DropdownMenuItem
                       variant="destructive"
                       onSelect={() => {
-                        window.location.href = '/login';
+                        window.location.href = '/auth';
                       }}
                       className="gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-destructive cursor-pointer focus:bg-destructive/10 focus:text-destructive [&_svg]:size-5 [&_svg]:!text-destructive transition-colors"
                     >
