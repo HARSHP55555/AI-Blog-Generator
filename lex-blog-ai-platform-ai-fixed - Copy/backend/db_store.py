@@ -171,9 +171,11 @@ def save_blog(blog: Dict) -> Dict:
             print(f"Error saving blog to MongoDB: {e}. Falling back to local files.")
 
     blogs = get_blogs()
-    for b in blogs:
+    for i, b in enumerate(blogs):
         if b.get("id") == blog.get("id"):
-            return b
+            blogs[i] = blog
+            _write_json(BLOGS_FILE, blogs)
+            return blog
     blogs.insert(0, blog)
     _write_json(BLOGS_FILE, blogs)
     return blog

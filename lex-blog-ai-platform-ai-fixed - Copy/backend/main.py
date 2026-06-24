@@ -193,7 +193,7 @@ async def generate_blog_image(
             "id": f"img-{os.urandom(4).hex()}",
             "topic": clean_prompt[:40],
             "image_url": image_url,
-            "createdAt": "2026-06-17"
+            "createdAt": date.today().isoformat()
         })
 
         return {
@@ -213,38 +213,108 @@ async def generate_blog_image(
 
 @app.get("/api/dashboard/stats")
 async def get_dashboard_stats():
+    from datetime import datetime
     settings = db_store.get_settings()
     blogs = db_store.get_blogs()
+    media_items = db_store.get_media()
     
     avg_seo = 0
     if blogs:
         avg_seo = sum(b.get("seoScore", 85) for b in blogs) // len(blogs)
     
-    recent_activity = [
-        {
-            "id": "act-1",
+    recent_activity = []
+    current_time = time.time()
+    
+    # 1. Process Blogs into Activities
+    for b in blogs:
+        title = b.get("title", "Untitled")
+        created_at = b.get("createdAt", "")
+        blog_id = b.get("id", "")
+        ts = 0
+        if blog_id.startswith("blog-"):
+            try:
+                ts = int(blog_id.replace("blog-", "")) / 1000.0
+            except ValueError:
+                pass
+        if not ts and created_at:
+            try:
+                ts = datetime.strptime(created_at, "%Y-%m-%d").timestamp()
+            except Exception:
+                pass
+        
+        status = b.get("status", "Draft")
+        action_text = f"Blog Generated: \"{title}\""
+        if status == "Scheduled":
+            action_text = f"Blog Scheduled: \"{title}\""
+        
+        # Friendly human-readable time format
+        time_str = created_at
+        if ts > 0:
+            diff = current_time - ts
+            if diff < 0:
+                diff = 0
+            if diff < 60:
+                time_str = "Just now"
+            elif diff < 3600:
+                time_str = f"{int(diff // 60)} mins ago"
+            elif diff < 86400:
+                time_str = f"{int(diff // 3600)} hours ago"
+            elif diff < 86400 * 2:
+                time_str = "Yesterday"
+            else:
+                time_str = created_at
+                
+        recent_activity.append({
+            "id": f"act-{blog_id}",
             "type": "generate",
-            "text": f"Blog Generated: \"{blogs[0]['title']}\"" if blogs else "Blog Generated: \"10 SaaS Trends in 2024\"",
-            "time": "Just now" if blogs else "2 mins ago"
-        },
-        {
-            "id": "act-2",
-            "type": "compliance",
-            "text": "Compliance check passed: \"Intellectual Property Safeguards\"",
-            "time": "1 hour ago"
-        },
-        {
-            "id": "act-3",
-            "type": "outline",
-            "text": "Outline approved: \"Digital Signature Legitimacy\"",
-            "time": "3 hours ago"
-        }
-    ]
+            "text": action_text,
+            "time": time_str,
+            "timestamp": ts
+        })
+        
+    # 2. Process Media into Activities
+    for m in media_items:
+        topic = m.get("topic", "Untitled Image")
+        created_at = m.get("createdAt", "")
+        media_id = m.get("id", "")
+        ts = 0
+        if created_at:
+            try:
+                ts = datetime.strptime(created_at, "%Y-%m-%d").timestamp()
+            except Exception:
+                pass
+        
+        time_str = created_at
+        if ts > 0:
+            diff = current_time - ts
+            if diff < 0:
+                diff = 0
+            if diff < 60:
+                time_str = "Just now"
+            elif diff < 3600:
+                time_str = f"{int(diff // 60)} mins ago"
+            elif diff < 86400:
+                time_str = f"{int(diff // 3600)} hours ago"
+            elif diff < 86400 * 2:
+                time_str = "Yesterday"
+            else:
+                time_str = created_at
+                
+        recent_activity.append({
+            "id": f"act-{media_id}",
+            "type": "compliance" if "compliance" in topic.lower() else "outline",
+            "text": f"Image Generated: \"{topic}\"",
+            "time": time_str,
+            "timestamp": ts
+        })
+        
+    # Sort activities by timestamp descending (newest first)
+    recent_activity.sort(key=lambda x: x["timestamp"], reverse=True)
     
     return {
         "status": "success",
         "available_credits": settings.get("available_credits", 125400),
-        "blogs_generated": settings.get("blogs_generated", 1248),
+        "blogs_generated": len(blogs),
         "organic_traffic": settings.get("organic_traffic", "128.4K"),
         "ai_spend": settings.get("ai_spend", 842),
         "seo_health": settings.get("seo_health", 92),
@@ -296,10 +366,10 @@ async def api_delete_blog(blog_id: str):
 async def api_keyword_research(query: str = Query(..., min_length=1)):
     clean_query = query.strip()
     try:
-        # Prompt Groq to generate 5 keywords in JSON format
+        # Prompt Groq to generate exactly 50 keywords in JSON format
         prompt = f"""
-        Generate exactly 5 related SEO keywords for: "{clean_query}".
-        Provide search volume (e.g. "12K", "3.2K") and difficulty (KD) as an integer out of 100.
+        Generate exactly 50 related SEO keywords for: "{clean_query}".
+        Provide search volume (e.g. "12K", "3.2K", "950") and difficulty (KD) as an integer out of 100.
         Format response as JSON array of objects with keys: "keyword", "volume", "kd" only. Do not include markdown formatting or extra text outside the JSON array.
         """
         response_text = await groq_client.generate_content(prompt, system="You are an SEO keyword research tool. Return JSON array only.")
@@ -312,17 +382,32 @@ async def api_keyword_research(query: str = Query(..., min_length=1)):
                 response_text = response_text[4:]
         
         keywords = json.loads(response_text.strip())
+        if not isinstance(keywords, list) or len(keywords) < 5:
+            raise ValueError("Too few keywords generated")
         return {"status": "success", "keywords": keywords}
     except Exception as e:
         logger.exception("Keyword research error, using fallback mock")
-        # Fallback if Groq call fails or doesn't parse
-        fallback = [
-            {"keyword": f"{clean_query} guide", "volume": "5.4K", "kd": 32},
-            {"keyword": f"how to do {clean_query}", "volume": "2.1K", "kd": 18},
-            {"keyword": f"{clean_query} compliance", "volume": "850", "kd": 45},
-            {"keyword": f"best {clean_query} templates", "volume": "1.2K", "kd": 28},
-            {"keyword": f"{clean_query} in India", "volume": "3.8K", "kd": 40}
+        # Fallback if Groq call fails or doesn't parse: Programmatically generate 50 keywords
+        import random
+        suffixes = [
+            "guide", "tips", "best practices", "tutorial", "strategies", "for beginners", "advanced",
+            "in 2026", "software", "tools", "platform", "checklist", "examples", "case study",
+            "comparison", "alternatives", "services", "agency", "consulting", "trends", "predictions",
+            "for startups", "for enterprise", "cost", "pricing", "roi", "compliance", "security",
+            "definition", "benefits", "advantages", "disadvantages", "how to scale", "optimization",
+            "automation", "analytics", "dashboard", "api", "integration", "framework", "architecture",
+            "implementation", "pitfalls to avoid", "mistakes", "roadmap", "hiring", "outsourcing",
+            "development", "design", "workflow"
         ]
+        fallback = []
+        for idx, suff in enumerate(suffixes[:50]):
+            vol_val = random.randint(1, 15)
+            kd_val = random.randint(15, 85)
+            fallback.append({
+                "keyword": f"{clean_query} {suff}",
+                "volume": f"{vol_val}.{random.randint(0,9)}K" if vol_val > 1 else f"{random.randint(200, 950)}",
+                "kd": kd_val
+            })
         return {"status": "success", "keywords": fallback}
 
 
