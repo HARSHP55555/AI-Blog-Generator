@@ -340,13 +340,23 @@ export default function Home() {
   const [showPlanModal, setShowPlanModal] = useState(false);
 
   const fetchProfileSettings = async () => {
+    if (typeof window !== 'undefined') {
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        try {
+          const user = JSON.parse(userStr);
+          setFirstName(user.first_name || 'John');
+          setLastName(user.last_name || 'Doe');
+          setEmail(user.email || 'admin@asmblog.ai');
+        } catch (err) {
+          console.error("Failed to parse user from localStorage", err);
+        }
+      }
+    }
     try {
       const res = await fetch(`${BACKEND_URL}/api/settings/profile`);
       const data = await res.json();
       if (data.status === 'success') {
-        setFirstName(data.first_name || 'John');
-        setLastName(data.last_name || 'Doe');
-        setEmail(data.email || 'admin@asmblog.ai');
         setActivePlan(data.active_plan || 'Pro Marketer Plan');
         setMonthlyQuota(data.monthly_quota || 200000);
       }
@@ -372,6 +382,19 @@ export default function Home() {
       });
       const data = await res.json();
       if (data.status === 'success') {
+        if (typeof window !== 'undefined') {
+          const userStr = localStorage.getItem("user");
+          if (userStr) {
+            try {
+              const user = JSON.parse(userStr);
+              user.first_name = firstName;
+              user.last_name = lastName;
+              localStorage.setItem("user", JSON.stringify(user));
+            } catch (err) {
+              console.error("Failed to update user in localStorage", err);
+            }
+          }
+        }
         toast.success('User Profile settings saved successfully!');
         loadStats();
       } else {
@@ -413,42 +436,50 @@ export default function Home() {
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true);
+    if (typeof window !== 'undefined') {
+      const userStr = localStorage.getItem("user");
+      if (!userStr) {
+        window.location.href = "/auth";
+      }
+    }
   }, []);
 
   // Assistant states
   const [assistantAction, setAssistantAction] = useState<string | null>(null);
 
-  const runAssistantAction = (actionType: 'improve' | 'rewrite' | 'expand' | 'humanize') => {
+  const runAssistantAction = async (actionType: 'improve' | 'rewrite' | 'expand' | 'humanize') => {
     if (!finalBlog) return;
     setAssistantAction(actionType);
 
-    setTimeout(() => {
-      setAssistantAction(null);
-      let updatedText = finalBlog;
-
-      if (actionType === 'improve') {
-        updatedText = finalBlog.replace(
-          /(\bcyber\s+crimes?\b)/gi,
-          "**$1**"
-        ) + "\n\n### Practical Safeguards Checklist\n- **Precaution 1**: Deploy dual-factor authentication on administrative portals.\n- **Precaution 2**: Set access control lists matching roles strictly.\n- **Precaution 3**: Audit network firewalls monthly.";
-      } else if (actionType === 'rewrite') {
-        updatedText = "### Re-evaluated Content Strategy\n\n" + finalBlog;
-      } else if (actionType === 'expand') {
-        updatedText = finalBlog + "\n\n## Extended Guidance: Industry Implementation\n\nUnder current digital standards, organizations failing to protect sensitive user data face significant reputational and compliance risks. Best practices mandate establishing comprehensive security safeguards.";
-      } else if (actionType === 'humanize') {
-        updatedText = finalBlog
-          .replace(/it is important to note that/gi, "observe that")
-          .replace(/delve into the details of/gi, "examine")
-          .replace(/furthermore/gi, "also");
-      }
-
-      setFinalResult({
-        final_blog: updatedText,
-        titles: titles || undefined,
-        structure: structure || undefined,
-        metadata: metadata || undefined,
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/blog/assistant`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          content: finalBlog,
+          action: actionType,
+        }),
       });
-    }, 1200);
+      const data = await res.json();
+      if (data.status === 'success') {
+        setFinalResult({
+          final_blog: data.content,
+          titles: titles || undefined,
+          structure: structure || undefined,
+          metadata: metadata || undefined,
+        });
+        toast.success(`Successfully applied AI ${actionType} action!`);
+      } else {
+        toast.error(`Assistant action failed: ${data.detail || 'Unknown error'}`);
+      }
+    } catch (e: any) {
+      console.error(`AI Assistant error`, e);
+      toast.error(`Failed to reach AI Assistant: ${e.message}`);
+    } finally {
+      setAssistantAction(null);
+    }
   };
 
   // Prefill state for the AI Writer
@@ -508,14 +539,14 @@ export default function Home() {
     if (graphTimeRange === '1d') {
       const intervals = 6;
       const hoursAgo = Array.from({ length: intervals }, (_, i) => (intervals - 1 - i) * 4);
-      
+
       points = hoursAgo.map(hours => {
         const timeLimit = now.getTime() - hours * 60 * 60 * 1000;
         const labelDate = new Date(timeLimit);
         const label = labelDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-        
+
         const filteredBlogs = blogs.filter(b => getBlogTimestamp(b) <= timeLimit);
-        
+
         let value = 0;
         if (selectedDashboardMetric === 'blogs') {
           value = filteredBlogs.length;
@@ -523,10 +554,10 @@ export default function Home() {
           const scores = filteredBlogs.map(b => b.seoScore);
           value = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
         }
-        
+
         return { label, value };
       });
-      
+
       labels = points.map(p => p.label);
     } else {
       const days = graphTimeRange === '7d' ? 7 : graphTimeRange === '30d' ? 30 : 90;
@@ -540,9 +571,9 @@ export default function Home() {
       points = dates.map(dateLimit => {
         const timeLimit = dateLimit.getTime();
         const label = dateLimit.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-        
+
         const filteredBlogs = blogs.filter(b => getBlogTimestamp(b) <= timeLimit);
-        
+
         let value = 0;
         if (selectedDashboardMetric === 'blogs') {
           value = filteredBlogs.length;
@@ -550,7 +581,7 @@ export default function Home() {
           const scores = filteredBlogs.map(b => b.seoScore);
           value = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
         }
-        
+
         return { label, value };
       });
 
@@ -565,12 +596,12 @@ export default function Home() {
     const values = points.map(p => p.value);
     const minVal = Math.min(...values, 0);
     const maxVal = Math.max(...values, 10);
-    
+
     const getX = (idx: number) => {
       if (points.length <= 1) return 50;
       return (idx / (points.length - 1)) * 100;
     };
-    
+
     const getY = (val: number) => {
       if (maxVal === minVal) return 50;
       return 85 - ((val - minVal) / (maxVal - minVal)) * 70;
@@ -725,7 +756,21 @@ export default function Home() {
   // Load blogs from backend
   const loadBlogs = async () => {
     try {
-      const res = await fetch(`${BACKEND_URL}/api/blogs`);
+      let url = `${BACKEND_URL}/api/blogs`;
+      if (typeof window !== 'undefined') {
+        const userStr = localStorage.getItem("user");
+        if (userStr) {
+          try {
+            const user = JSON.parse(userStr);
+            if (user?.email) {
+              url = `${BACKEND_URL}/api/blogs?user_id=${encodeURIComponent(user.email)}`;
+            }
+          } catch (err) {
+            console.error("Failed to parse user for loadBlogs", err);
+          }
+        }
+      }
+      const res = await fetch(url);
       const data = await res.json();
       if (data.status === 'success') {
         setBlogs(data.blogs);
@@ -1260,6 +1305,9 @@ export default function Home() {
                     <DropdownMenuItem
                       variant="destructive"
                       onSelect={() => {
+                        if (typeof window !== 'undefined') {
+                          localStorage.removeItem('user');
+                        }
                         window.location.href = '/auth';
                       }}
                       className="gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-destructive cursor-pointer focus:bg-destructive/10 focus:text-destructive [&_svg]:size-5 [&_svg]:!text-destructive transition-colors"
@@ -1373,25 +1421,25 @@ export default function Home() {
                     <p className="text-xs text-muted-foreground">{chartData.subtitle}</p>
                   </div>
                   <div className="flex bg-muted p-1 rounded-lg border border-border/50">
-                    <button 
+                    <button
                       onClick={() => setGraphTimeRange('1d')}
                       className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${graphTimeRange === '1d' ? 'bg-card text-foreground shadow-sm border border-border/30 font-semibold' : 'text-muted-foreground hover:text-foreground'}`}
                     >
                       1d
                     </button>
-                    <button 
+                    <button
                       onClick={() => setGraphTimeRange('7d')}
                       className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${graphTimeRange === '7d' ? 'bg-card text-foreground shadow-sm border border-border/30 font-semibold' : 'text-muted-foreground hover:text-foreground'}`}
                     >
                       7d
                     </button>
-                    <button 
+                    <button
                       onClick={() => setGraphTimeRange('30d')}
                       className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${graphTimeRange === '30d' ? 'bg-card text-foreground shadow-sm border border-border/30 font-semibold' : 'text-muted-foreground hover:text-foreground'}`}
                     >
                       30d
                     </button>
-                    <button 
+                    <button
                       onClick={() => setGraphTimeRange('90d')}
                       className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${graphTimeRange === '90d' ? 'bg-card text-foreground shadow-sm border border-border/30 font-semibold' : 'text-muted-foreground hover:text-foreground'}`}
                     >
@@ -1448,26 +1496,26 @@ export default function Home() {
                 <div className="flex justify-between items-center border-b border-border pb-4 mb-4">
                   <h3 className="text-base font-semibold text-foreground">Recent Activity</h3>
                   <div className="flex bg-muted p-0.5 rounded-lg border border-border/50 select-none">
-                    <button 
-                      onClick={() => setActivityFilter('1D')} 
+                    <button
+                      onClick={() => setActivityFilter('1D')}
                       className={`px-2 py-0.5 text-[10px] font-semibold rounded-md transition-all ${activityFilter === '1D' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                     >
                       1D
                     </button>
-                    <button 
-                      onClick={() => setActivityFilter('7D')} 
+                    <button
+                      onClick={() => setActivityFilter('7D')}
                       className={`px-2 py-0.5 text-[10px] font-semibold rounded-md transition-all ${activityFilter === '7D' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                     >
                       7D
                     </button>
-                    <button 
-                      onClick={() => setActivityFilter('30D')} 
+                    <button
+                      onClick={() => setActivityFilter('30D')}
                       className={`px-2 py-0.5 text-[10px] font-semibold rounded-md transition-all ${activityFilter === '30D' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                     >
                       30D
                     </button>
-                    <button 
-                      onClick={() => setActivityFilter('ALL')} 
+                    <button
+                      onClick={() => setActivityFilter('ALL')}
                       className={`px-2 py-0.5 text-[10px] font-semibold rounded-md transition-all ${activityFilter === 'ALL' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                     >
                       All
@@ -1768,22 +1816,34 @@ export default function Home() {
                 <div className="bg-card rounded-xl border border-border p-5 shadow-sm">
                   <h3 className="text-xs font-bold text-foreground mb-4 uppercase tracking-wider">SEO Suggestions</h3>
                   <div className="space-y-3">
-                    <div className="flex items-start gap-2">
-                      <CheckCircle2 className={`h-4 w-4 mt-0.5 shrink-0 ${finalBlog ? 'text-green-600 fill-current' : 'text-muted-foreground/35'}`} />
-                      <span className="text-xs text-muted-foreground">Include primary keyword in introduction</span>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <CheckCircle2 className={`h-4 w-4 mt-0.5 shrink-0 ${finalBlog ? 'text-green-600 fill-current' : 'text-muted-foreground/35'}`} />
-                      <span className="text-xs text-muted-foreground">Add internal links</span>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <AlertTriangle className={`h-4 w-4 mt-0.5 shrink-0 ${finalBlog ? 'text-amber-500' : 'text-muted-foreground/35'}`} />
-                      <span className="text-xs text-muted-foreground">Add image alt text for SEO indexing</span>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <Info className={`h-4 w-4 mt-0.5 shrink-0 ${finalBlog ? 'text-primary' : 'text-muted-foreground/35'}`} />
-                      <span className="text-xs text-muted-foreground">Improve readability with active verbs</span>
-                    </div>
+                    {!finalBlog ? (
+                      <div className="text-xs text-muted-foreground flex items-center gap-2">
+                        <Info className="h-4 w-4 text-muted-foreground/45 shrink-0" />
+                        <span>Generate a draft to retrieve SEO suggestions.</span>
+                      </div>
+                    ) : (
+                      <>
+                        {metadata?.seo?.recommendations && metadata.seo.recommendations.map((rec: string, idx: number) => {
+                          const isSuccess = rec.toLowerCase().includes("looks good");
+                          return (
+                            <div key={idx} className="flex items-start gap-2">
+                              {isSuccess ? (
+                                <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-green-600 fill-current" />
+                              ) : (
+                                <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-amber-500" />
+                              )}
+                              <span className="text-xs text-muted-foreground">{rec}</span>
+                            </div>
+                          );
+                        })}
+                        {(!metadata?.seo?.recommendations || metadata.seo.recommendations.length === 0) && (
+                          <div className="flex items-start gap-2">
+                            <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-green-600 fill-current" />
+                            <span className="text-xs text-muted-foreground">SEO structure looks good. Review manually before publishing.</span>
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1932,11 +1992,10 @@ export default function Home() {
                   <button
                     key={opt.value}
                     onClick={() => setBlogDateFilter(opt.value as any)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 ${
-                      blogDateFilter === opt.value
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 ${blogDateFilter === opt.value
                         ? 'bg-primary text-primary-foreground shadow-sm'
                         : 'text-muted-foreground hover:text-foreground hover:bg-muted'
-                    }`}
+                      }`}
                   >
                     {opt.label}
                   </button>
@@ -1998,13 +2057,12 @@ export default function Home() {
                           </td>
                           <td className="px-6 py-4 text-xs text-muted-foreground">{blog.wordCount}</td>
                           <td className="px-6 py-4">
-                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${
-                              blog.status === 'Published'
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${blog.status === 'Published'
                                 ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
                                 : blog.status === 'Scheduled'
-                                ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
-                                : 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
-                            }`}>
+                                  ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
+                                  : 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
+                              }`}>
                               {blog.status}
                             </span>
                           </td>
@@ -2128,8 +2186,8 @@ export default function Home() {
                         <h3 className="text-xl font-bold text-foreground">Edit Blog Post</h3>
                         <p className="text-xs text-muted-foreground mt-1">Modify your draft and update changes instantly in the database.</p>
                       </div>
-                      <button 
-                        onClick={() => setEditingBlog(null)} 
+                      <button
+                        onClick={() => setEditingBlog(null)}
                         className="text-muted-foreground hover:text-foreground text-sm font-semibold p-1"
                         disabled={isSavingEdit}
                       >
@@ -2289,10 +2347,10 @@ export default function Home() {
               </div>
               <div className="md:col-span-4 flex justify-center">
                 <div className="relative w-full max-w-[240px] aspect-square rounded-3xl overflow-hidden bg-gradient-to-br from-primary/5 via-primary/10 to-transparent p-4 flex items-center justify-center border border-border/10">
-                  <img 
-                    className="w-full h-full object-contain drop-shadow-lg" 
-                    src="https://lh3.googleusercontent.com/aida-public/AB6AXuCAexlaSy2hRLh5awASyyVqxttNo9e3knjuIWuHgMllUjnjNSoYpgUqoMzMhUNj-6XjMuws7Vjo9MdYEKU01uhVpVlMIab9a_G9qlHt6uE17zkh-KA54k0yBkVTSoOL7hvhfKtYctEBiQHj33rcy_JJACalGsyx7CyApVvqSam75Ym57UktdtBcV6e3aEHZch6VtUHmOUdi5risX8ICK6H2E4hrwmmdwppvYO8q3ePtwzXYT4F6y1hKBhunfVfVAkwHS0biqAyYkKE" 
-                    alt="Integrations illustration" 
+                  <img
+                    className="w-full h-full object-contain drop-shadow-lg"
+                    src="https://lh3.googleusercontent.com/aida-public/AB6AXuCAexlaSy2hRLh5awASyyVqxttNo9e3knjuIWuHgMllUjnjNSoYpgUqoMzMhUNj-6XjMuws7Vjo9MdYEKU01uhVpVlMIab9a_G9qlHt6uE17zkh-KA54k0yBkVTSoOL7hvhfKtYctEBiQHj33rcy_JJACalGsyx7CyApVvqSam75Ym57UktdtBcV6e3aEHZch6VtUHmOUdi5risX8ICK6H2E4hrwmmdwppvYO8q3ePtwzXYT4F6y1hKBhunfVfVAkwHS0biqAyYkKE"
+                    alt="Integrations illustration"
                   />
                 </div>
               </div>
@@ -2388,15 +2446,15 @@ export default function Home() {
                     </div>
                   )}
                   <div className="w-16 h-16 rounded-2xl bg-[#21759b]/10 flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
-                    <img 
-                      className="w-10 h-10 object-contain" 
-                      src="https://lh3.googleusercontent.com/aida-public/AB6AXuCR96pXfeHTYLpP8yjUeDCnKfaAmqVTUXFX8hXrAyIN2sscpfkfv4pQCxc1L653BajY-W8YlvfGV6gA_rBEzQH0xSCZJkbeb19TgYdksGpqHxEiiucvHUWI-QckdSd7rtzZCKwtJyyCHXSXYc4zq9JwXp4Js3JztaOTvW6m_wEdlQM7I1eufcuICy_vT09X5BEdyJ-_sKdFXz7cehxYOkXrKzNAI73lcWGR2tRdo2ekb9TAFnVkczwx2yvPTdGFTNWKbaXYs-dwDCQ" 
-                      alt="WordPress logo" 
+                    <img
+                      className="w-10 h-10 object-contain"
+                      src="https://lh3.googleusercontent.com/aida-public/AB6AXuCR96pXfeHTYLpP8yjUeDCnKfaAmqVTUXFX8hXrAyIN2sscpfkfv4pQCxc1L653BajY-W8YlvfGV6gA_rBEzQH0xSCZJkbeb19TgYdksGpqHxEiiucvHUWI-QckdSd7rtzZCKwtJyyCHXSXYc4zq9JwXp4Js3JztaOTvW6m_wEdlQM7I1eufcuICy_vT09X5BEdyJ-_sKdFXz7cehxYOkXrKzNAI73lcWGR2tRdo2ekb9TAFnVkczwx2yvPTdGFTNWKbaXYs-dwDCQ"
+                      alt="WordPress logo"
                     />
                   </div>
                   <h4 className="text-lg font-bold mb-1">WordPress</h4>
                   <p className="text-xs text-muted-foreground mb-4 h-10 overflow-hidden leading-relaxed">Publish posts directly to your WordPress websites.</p>
-                  
+
                   <div className="w-full mb-6 text-left space-y-2.5">
                     <div className={`flex justify-between items-center px-3 py-1.5 rounded-lg border ${wpConnected ? 'bg-green-500/10 border-green-500/20 text-green-700 font-bold' : 'bg-muted border-border text-muted-foreground font-bold'}`}>
                       <span className="text-xs">{wpConnected ? 'Connected' : 'Disconnected'}</span>
@@ -2423,7 +2481,7 @@ export default function Home() {
                   </div>
 
                   <div className="flex w-full gap-2 mt-auto">
-                    <button 
+                    <button
                       onClick={() => {
                         const settingsEl = document.getElementById('wp-settings-panel');
                         if (settingsEl) {
@@ -2481,11 +2539,10 @@ export default function Home() {
                           toast.info('Disconnected from WordPress.');
                         }
                       }}
-                      className={`w-full py-2.5 font-bold text-xs rounded-xl transition-all shadow-sm cursor-pointer border-none outline-none ${
-                        wpConnected 
-                          ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90' 
+                      className={`w-full py-2.5 font-bold text-xs rounded-xl transition-all shadow-sm cursor-pointer border-none outline-none ${wpConnected
+                          ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
                           : 'bg-primary text-primary-foreground hover:bg-primary/95 shadow-primary/10'
-                      }`}
+                        }`}
                     >
                       {wpConnected ? 'Disconnect Platform' : 'Connect WordPress'}
                     </button>
@@ -2546,7 +2603,7 @@ export default function Home() {
                     <Calendar className="h-4 w-4 text-muted-foreground" />
                     <span>Last 30 Days</span>
                   </button>
-                  <button 
+                  <button
                     onClick={() => toast.success('Report generation started. We will notify you when it is ready for download.')}
                     className="px-4 py-2 text-xs font-semibold bg-primary text-primary-foreground rounded-xl hover:bg-primary/95 transition-all shadow-sm flex items-center gap-2 border-none outline-none cursor-pointer"
                   >
@@ -2684,7 +2741,7 @@ export default function Home() {
                             <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
                           </linearGradient>
                         </defs>
-                        
+
                         {/* Area Under Primary Curve */}
                         <path
                           d="M0,170 C150,130 250,180 350,110 C450,40 550,140 650,80 C750,20 850,90 1000,30 L1000,220 L0,220 Z"
@@ -2698,7 +2755,7 @@ export default function Home() {
                           strokeWidth="3"
                           strokeLinecap="round"
                         />
-                        
+
                         {/* Area Under Secondary Curve */}
                         <path
                           d="M0,190 C150,170 250,190 350,150 C450,110 550,160 650,120 C750,80 850,130 1000,90 L1000,220 L0,220 Z"
@@ -2715,7 +2772,7 @@ export default function Home() {
                         />
                       </svg>
                     </div>
-                    
+
                     {/* X-Axis labels */}
                     <div className="flex justify-between text-[10px] font-bold text-muted-foreground uppercase pt-4 border-t border-border/30 px-2 mt-2 z-10">
                       <span>Jun 1</span>
@@ -2982,7 +3039,7 @@ export default function Home() {
                   <div className="flex flex-col md:flex-row items-center justify-between w-full relative">
                     {/* Connecting line */}
                     <div className="hidden md:block absolute top-1/2 left-0 w-full h-0.5 bg-border -translate-y-1/2 z-0"></div>
-                    
+
                     {/* Funnel Step 1 */}
                     <div className="flex flex-col items-center bg-card z-10 px-4 md:px-0 w-full md:w-auto mb-6 md:mb-0">
                       <div className="w-14 h-14 rounded-full bg-muted flex items-center justify-center mb-3 border-4 border-card shadow-sm text-foreground">
@@ -3118,7 +3175,7 @@ export default function Home() {
                     </div>
                   </div>
                   <div className="w-full lg:w-1/3 text-center lg:text-right">
-                    <button 
+                    <button
                       onClick={() => toast.success('Executive white-label PDF generation started')}
                       className="w-full bg-primary text-primary-foreground rounded-xl h-11 font-bold text-xs hover:bg-primary/95 transition-all shadow-md shadow-primary/10 border-none cursor-pointer"
                     >
@@ -3373,7 +3430,7 @@ export default function Home() {
                         </div>
                       </div>
                     </div>
-                    <button 
+                    <button
                       onClick={() => toast.info('Loading complete team roster analytics...')}
                       className="w-full mt-6 py-2.5 rounded-xl border border-border text-foreground text-xs font-bold bg-card hover:bg-muted transition-colors cursor-pointer"
                     >

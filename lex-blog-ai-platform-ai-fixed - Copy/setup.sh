@@ -48,7 +48,7 @@ echo "✓ Python dependencies installed"
 # Install frontend dependencies
 echo ""
 echo "Installing Node.js dependencies..."
-pnpm install > /dev/null 2>&1 || npm install > /dev/null 2>&1
+(cd frontend && (pnpm install > /dev/null 2>&1 || npm install > /dev/null 2>&1))
 echo "✓ Node.js dependencies installed"
 
 # Create backend .env file if it doesn't exist
@@ -76,7 +76,8 @@ echo "   cd backend"
 echo "   python main.py"
 echo ""
 echo "3. In a new terminal, start the frontend:"
-echo "   pnpm dev"
+echo "   cd frontend"
+echo "   pnpm dev (or npm run dev)"
 echo ""
 echo "4. Open http://localhost:3000 in your browser"
 echo ""

@@ -1,15 +1,28 @@
-# v0 sandbox internal files
-__v0_runtime_loader.js
-__v0_devtools.tsx
-__v0_jsx-dev-runtime.ts
-.snowflake/
-.v0-trash/
-.vercel/
+# Frontend ignores
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/.DS_Store
+frontend/.env*.local
 
-# Environment variables
-.env*.local
+# Backend ignores
+backend/__pycache__/
+backend/*.pyc
+backend/.env
+backend/venv/
+backend/env/
 
-# Common ignores
-node_modules
-.next/
-.DS_Store
+# Editor config files
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+dev-run.log
+
+# Local JSON database files
+backend/*.json
+

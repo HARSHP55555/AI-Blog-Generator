@@ -16,7 +16,8 @@ from typing import Any, Dict, List, Optional
 import aiohttp
 from dotenv import load_dotenv
 
-load_dotenv()
+env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+load_dotenv(dotenv_path=env_path)
 logger = logging.getLogger(__name__)
 
 
@@ -415,4 +416,10 @@ def _extract_between(text: str, marker: str) -> str:
     idx = text.find(marker)
     if idx == -1:
         return ""
-    return text[idx + len(marker):].split("\n", 1)[0].strip()
+    after_marker = text[idx + len(marker):].strip()
+    for line in after_marker.split("\n"):
+        line_clean = line.strip()
+        if line_clean:
+            return line_clean
+    return ""
+

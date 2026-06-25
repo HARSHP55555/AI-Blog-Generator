@@ -1,9 +1,13 @@
 import json
 import os
+import hashlib
+from datetime import datetime
 from typing import List, Dict
 from dotenv import load_dotenv
+# pyrefly: ignore [missing-import]
 from pymongo import MongoClient
 
+# Connected to MongoDB Atlas
 # Ensure environment variables are loaded (especially if imported before main.py loads them)
 env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
 load_dotenv(dotenv_path=env_path)
@@ -14,6 +18,8 @@ BLOGS_FILE = os.path.join(DB_DIR, "blogs.json")
 MEDIA_FILE = os.path.join(DB_DIR, "media.json")
 PLANNER_FILE = os.path.join(DB_DIR, "planner.json")
 SETTINGS_FILE = os.path.join(DB_DIR, "settings.json")
+USERS_FILE = os.path.join(DB_DIR, "users.json")
+LOGIN_HISTORY_FILE = os.path.join(DB_DIR, "login_history.json")
 
 
 def _read_json(file_path: str, default_val) -> dict | list:
@@ -44,7 +50,7 @@ db = None
 if MONGODB_URI and not MONGODB_URI.startswith("your_"):
     try:
         # We set a 3-second timeout for server selection so startup does not block
-        db_client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=3000)
+        db_client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=3000, tlsAllowInvalidCertificates=True)
         db = db_client[MONGODB_DB_NAME]
         # Ping check
         db_client.admin.command("ping")
@@ -99,11 +105,14 @@ _migrate_local_to_mongodb()
 
 
 # --- Blogs Database ---
-def get_blogs() -> List[Dict]:
+def get_blogs(user_id: str | None = None) -> List[Dict]:
     if db is not None:
         try:
+            query = {}
+            if user_id:
+                query["user_id"] = user_id
             # Sort by createdAt descending, then id descending (newest first)
-            return list(db.blogs.find({}, {"_id": 0}).sort([("createdAt", -1), ("id", -1)]))
+            return list(db.blogs.find(query, {"_id": 0}).sort([("createdAt", -1), ("id", -1)]))
         except Exception as e:
             print(f"Error fetching blogs from MongoDB: {e}. Falling back to local files.")
 
@@ -154,7 +163,10 @@ def get_blogs() -> List[Dict]:
             "status": "Draft"
         }
     ]
-    return _read_json(BLOGS_FILE, default)
+    blogs = _read_json(BLOGS_FILE, default)
+    if user_id:
+        blogs = [b for b in blogs if b.get("user_id") == user_id]
+    return blogs
 
 
 def save_blog(blog: Dict) -> Dict:
@@ -343,3 +355,101 @@ def update_credits(amount: int):
     settings = get_settings()
     settings["available_credits"] = max(0, settings.get("available_credits", 0) - amount)
     update_settings(settings)
+
+
+# --- User Authentication Helpers ---
+def hash_password(password: str) -> str:
+    salt = "lex_blog_ai_salt_123!"
+    return hashlib.sha256((password + salt).encode('utf-8')).hexdigest()
+
+
+def db_register_user(email: str, password_raw: str, first_name: str, last_name: str) -> dict | None:
+    email_clean = email.strip().lower()
+    
+    if db is not None:
+        try:
+            existing = db.users.find_one({"email": email_clean})
+            if existing:
+                return None
+            
+            user_doc = {
+                "email": email_clean,
+                "password_hash": hash_password(password_raw),
+                "first_name": first_name.strip(),
+                "last_name": last_name.strip(),
+                "created_at": datetime.utcnow().isoformat(),
+                "last_login": None
+            }
+            db.users.insert_one(user_doc)
+            user_doc.pop("_id", None)
+            user_doc.pop("password_hash", None)
+            return user_doc
+        except Exception as e:
+            print(f"MongoDB register failed: {e}. Falling back to local files.")
+
+    # Local Fallback
+    local_users = _read_json(USERS_FILE, [])
+    if any(u.get("email") == email_clean for u in local_users):
+        return None
+        
+    user_doc = {
+        "email": email_clean,
+        "password_hash": hash_password(password_raw),
+        "first_name": first_name.strip(),
+        "last_name": last_name.strip(),
+        "created_at": datetime.utcnow().isoformat(),
+        "last_login": None
+    }
+    local_users.append(user_doc)
+    _write_json(USERS_FILE, local_users)
+    
+    user_copy = user_doc.copy()
+    user_copy.pop("password_hash", None)
+    return user_copy
+
+
+def db_login_user(email: str, password_raw: str) -> dict | None:
+    email_clean = email.strip().lower()
+    login_time = datetime.utcnow().isoformat()
+    
+    if db is not None:
+        try:
+            user = db.users.find_one({"email": email_clean})
+            if user and user["password_hash"] == hash_password(password_raw):
+                db.users.update_one({"email": email_clean}, {"$set": {"last_login": login_time}})
+                db.login_history.insert_one({
+                    "email": email_clean,
+                    "login_time": login_time
+                })
+                return {
+                    "email": user["email"],
+                    "first_name": user["first_name"],
+                    "last_name": user["last_name"],
+                    "last_login": login_time
+                }
+            return None
+        except Exception as e:
+            print(f"MongoDB login failed: {e}. Falling back to local files.")
+            
+    # Local Fallback
+    local_users = _read_json(USERS_FILE, [])
+    for user in local_users:
+        if user.get("email") == email_clean and user.get("password_hash") == hash_password(password_raw):
+            user["last_login"] = login_time
+            _write_json(USERS_FILE, local_users)
+            
+            # Log login history locally
+            local_history = _read_json(LOGIN_HISTORY_FILE, [])
+            local_history.append({
+                "email": email_clean,
+                "login_time": login_time
+            })
+            _write_json(LOGIN_HISTORY_FILE, local_history)
+            
+            return {
+                "email": user["email"],
+                "first_name": user["first_name"],
+                "last_name": user["last_name"],
+                "last_login": login_time
+            }
+    return None
