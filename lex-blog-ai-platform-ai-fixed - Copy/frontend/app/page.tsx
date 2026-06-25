@@ -739,6 +739,8 @@ export default function Home() {
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState('Editor');
+  const [teamSearchQuery, setTeamSearchQuery] = useState('');
+  const [teamRoleFilter, setTeamRoleFilter] = useState('All');
 
   // Load stats from backend
   const loadStats = async () => {
@@ -1201,7 +1203,16 @@ export default function Home() {
             <span>Integrations</span>
           </button>
 
-          {/* Team Management removed */}
+          <button
+            onClick={() => setActiveTab('team')}
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-all duration-150 ${activeTab === 'team'
+              ? 'bg-primary/10 text-primary border-l-4 border-primary scale-95'
+              : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+              }`}
+          >
+            <Users className="h-5 w-5" />
+            <span>Team Management</span>
+          </button>
 
           <button
             onClick={() => setActiveTab('analytics')}
@@ -2578,7 +2589,323 @@ export default function Home() {
           </main>
         )}
 
-        {/* Team Management page removed */}
+        {/* --- MODULE 10: TEAM MANAGEMENT --- */}
+        {activeTab === 'team' && (() => {
+          const filteredMembers = teamMembers.filter(m => {
+            const matchesSearch = m.name.toLowerCase().includes(teamSearchQuery.toLowerCase()) || 
+                                  m.email.toLowerCase().includes(teamSearchQuery.toLowerCase());
+            const matchesRole = teamRoleFilter === 'All' || m.role === teamRoleFilter;
+            return matchesSearch && matchesRole;
+          });
+
+          const totalCount = teamMembers.length;
+          const activeCount = teamMembers.filter(m => m.status === 'Active').length;
+          const pendingCount = teamMembers.filter(m => m.status === 'Pending').length;
+          const rolesCount = new Set(teamMembers.map(m => m.role)).size;
+
+          return (
+            <main className="flex-1 p-8 space-y-8 max-w-[1440px] mx-auto w-full">
+              {/* Page Header */}
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-border pb-6">
+                <div>
+                  <h2 className="text-2xl font-bold text-foreground">Team Management</h2>
+                  <p className="text-sm text-muted-foreground mt-1">Workspace members, roles, and collaboration permissions.</p>
+                </div>
+                <button 
+                  onClick={() => {
+                    const el = document.getElementById('invite-name-input');
+                    if (el) el.focus();
+                  }}
+                  className="h-10 px-4 bg-primary text-primary-foreground rounded-xl font-semibold text-sm flex items-center gap-2 hover:bg-primary/90 transition-colors shadow-md shadow-primary/10 shrink-0 cursor-pointer border-none"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Invite Member</span>
+                </button>
+              </div>
+
+              {/* KPI Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div className="bg-card border border-border rounded-2xl p-5 shadow-sm flex items-center gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+                  <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
+                    <Users className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Total Members</p>
+                    <p className="text-2xl font-bold text-foreground mt-1">{totalCount}</p>
+                  </div>
+                </div>
+
+                <div className="bg-card border border-border rounded-2xl p-5 shadow-sm flex items-center gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+                  <div className="w-12 h-12 rounded-xl bg-green-500/10 flex items-center justify-center text-green-600">
+                    <UserCheck className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Active Members</p>
+                    <p className="text-2xl font-bold text-foreground mt-1">{activeCount}</p>
+                  </div>
+                </div>
+
+                <div className="bg-card border border-border rounded-2xl p-5 shadow-sm flex items-center gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+                  <div className="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-600">
+                    <Bell className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Pending Invites</p>
+                    <p className="text-2xl font-bold text-foreground mt-1">{pendingCount}</p>
+                  </div>
+                </div>
+
+                <div className="bg-card border border-border rounded-2xl p-5 shadow-sm flex items-center gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+                  <div className="w-12 h-12 rounded-xl bg-purple-500/10 flex items-center justify-center text-purple-600">
+                    <Layers className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Roles Active</p>
+                    <p className="text-2xl font-bold text-foreground mt-1">{rolesCount}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Main Layout Grid */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                {/* LEFT COLUMN: Members list and activity */}
+                <div className="lg:col-span-8 space-y-8">
+                  {/* Team Members Card */}
+                  <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
+                    <div className="p-6 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <h3 className="text-lg font-bold text-foreground">Workspace Members</h3>
+                        <p className="text-xs text-muted-foreground mt-0.5">Manage members, status, and permissions.</p>
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <div className="relative">
+                          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
+                          <input 
+                            value={teamSearchQuery}
+                            onChange={(e) => setTeamSearchQuery(e.target.value)}
+                            className="h-9 pl-9 pr-3 w-48 bg-background border border-border rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" 
+                            placeholder="Search members..." 
+                            type="text"
+                          />
+                        </div>
+                        <select 
+                          value={teamRoleFilter}
+                          onChange={(e) => setTeamRoleFilter(e.target.value)}
+                          className="h-9 px-3 bg-background border border-border rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all cursor-pointer"
+                        >
+                          <option value="All">All Roles</option>
+                          <option value="Owner">Owner</option>
+                          <option value="Admin">Admin</option>
+                          <option value="Editor">Editor</option>
+                          <option value="Senior Editor">Senior Editor</option>
+                          <option value="Writer">Writer</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-muted/40 border-b border-border">
+                            <th className="py-3.5 px-6 text-xs font-bold text-muted-foreground uppercase tracking-wider">Member</th>
+                            <th className="py-3.5 px-6 text-xs font-bold text-muted-foreground uppercase tracking-wider">Role</th>
+                            <th className="py-3.5 px-6 text-xs font-bold text-muted-foreground uppercase tracking-wider">Status</th>
+                            <th className="py-3.5 px-6 text-xs font-bold text-muted-foreground uppercase tracking-wider">Last Active</th>
+                            <th className="py-3.5 px-6 text-xs font-bold text-muted-foreground uppercase tracking-wider text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {filteredMembers.map((m, index) => (
+                            <tr key={index} className="hover:bg-muted/20 transition-colors">
+                              <td className="py-4 px-6">
+                                <div className="flex items-center gap-3">
+                                  <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center font-bold text-xs text-primary shrink-0 border border-primary/20">
+                                    {(m.name.split(' ').map(n => n[0]).join('')).toUpperCase()}
+                                  </div>
+                                  <div>
+                                    <p className="text-sm font-semibold text-foreground">{m.name}</p>
+                                    <p className="text-xs text-muted-foreground">{m.email}</p>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="py-4 px-6">
+                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                                  m.role === 'Owner' ? 'bg-primary/10 text-primary' :
+                                  m.role === 'Admin' ? 'bg-blue-500/10 text-blue-500' :
+                                  m.role === 'Editor' || m.role === 'Senior Editor' ? 'bg-green-500/10 text-green-500' :
+                                  'bg-amber-500/10 text-amber-500'
+                                }`}>
+                                  {m.role}
+                                </span>
+                              </td>
+                              <td className="py-4 px-6">
+                                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                  <span className={`w-2 h-2 rounded-full ${m.status === 'Active' ? 'bg-green-500' : 'bg-amber-500 animate-pulse'}`} />
+                                  <span>{m.status}</span>
+                                </div>
+                              </td>
+                              <td className="py-4 px-6 text-xs text-muted-foreground">
+                                {m.status === 'Active' ? 'Just now' : 'Never'}
+                              </td>
+                              <td className="py-4 px-6 text-right">
+                                {m.role !== 'Owner' && (
+                                  <button 
+                                    onClick={() => {
+                                      setTeamMembers(prev => prev.filter(member => member.email !== m.email));
+                                      toast.success(`${m.name} removed from workspace.`);
+                                    }}
+                                    className="p-1 hover:text-destructive text-muted-foreground transition-colors cursor-pointer border-none bg-transparent"
+                                    title="Remove Member"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                          {filteredMembers.length === 0 && (
+                            <tr>
+                              <td colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
+                                No workspace members found.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Activity Log */}
+                  <div className="bg-card border border-border rounded-2xl p-6 shadow-sm">
+                    <h3 className="text-lg font-bold text-foreground mb-6">Recent Activity</h3>
+                    <div className="relative">
+                      <div className="absolute left-[11px] top-2 bottom-2 w-px bg-border" />
+                      <ul className="space-y-6 relative z-10">
+                        <li className="flex gap-4">
+                          <div className="w-6 h-6 rounded-full bg-primary/20 flex items-center justify-center shrink-0 border-2 border-card mt-0.5">
+                            <Plus className="h-3 w-3 text-primary" />
+                          </div>
+                          <div>
+                            <p className="text-sm text-foreground">
+                              <strong>{firstName} {lastName}</strong> invited Riya Sen as <span className="text-primary font-semibold">Editor</span>.
+                            </p>
+                            <p className="text-[10px] text-muted-foreground mt-1">2 minutes ago</p>
+                          </div>
+                        </li>
+                        <li className="flex gap-4">
+                          <div className="w-6 h-6 rounded-full bg-green-500/20 flex items-center justify-center shrink-0 border-2 border-card mt-0.5">
+                            <CheckCircle2 className="h-3 w-3 text-green-500" />
+                          </div>
+                          <div>
+                            <p className="text-sm text-foreground">
+                              <strong>Jane Smith</strong> published a new blog post "AI Content Marketing Trends 2026".
+                            </p>
+                            <p className="text-[10px] text-muted-foreground mt-1">15 minutes ago</p>
+                          </div>
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+
+                {/* RIGHT COLUMN: Invite form and roles */}
+                <div className="lg:col-span-4 space-y-8">
+                  {/* Invite Member Form */}
+                  <div className="bg-card border border-border rounded-2xl p-6 shadow-sm">
+                    <div className="flex items-center gap-2 mb-5">
+                      <Plus className="h-5 w-5 text-primary" />
+                      <h3 className="text-lg font-bold text-foreground">Invite Colleague</h3>
+                    </div>
+                    <form onSubmit={handleInviteMember} className="space-y-4">
+                      <div>
+                        <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Full Name</label>
+                        <input 
+                          id="invite-name-input"
+                          value={inviteName}
+                          onChange={(e) => setInviteName(e.target.value)}
+                          className="w-full h-10 px-3 bg-background border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" 
+                          placeholder="e.g. Adv. Riya Sen" 
+                          type="text"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Email Address</label>
+                        <input 
+                          value={inviteEmail}
+                          onChange={(e) => setInviteEmail(e.target.value)}
+                          className="w-full h-10 px-3 bg-background border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" 
+                          placeholder="e.g. riya@asmblog.ai" 
+                          type="email"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Workspace Role</label>
+                        <select 
+                          value={inviteRole}
+                          onChange={(e) => setInviteRole(e.target.value)}
+                          className="w-full h-10 px-3 bg-background border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all cursor-pointer"
+                        >
+                          <option value="Admin">Admin</option>
+                          <option value="Editor">Editor</option>
+                          <option value="Senior Editor">Senior Editor</option>
+                          <option value="Writer">Writer</option>
+                        </select>
+                      </div>
+                      <button 
+                        type="submit"
+                        className="w-full h-10 mt-2 bg-primary text-primary-foreground rounded-xl font-bold hover:bg-primary/95 transition-all shadow-md shadow-primary/10 flex items-center justify-center cursor-pointer border-none"
+                      >
+                        Send Invitation
+                      </button>
+                    </form>
+                  </div>
+
+                  {/* Pending Invitations */}
+                  <div className="bg-card border border-border rounded-2xl p-6 shadow-sm">
+                    <div className="flex items-center justify-between mb-4">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-lg font-bold text-foreground">Pending Invites</h3>
+                        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-muted text-xs font-bold text-muted-foreground">
+                          {teamMembers.filter(m => m.status === 'Pending').length}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="space-y-3">
+                      {teamMembers.filter(m => m.status === 'Pending').map((m, idx) => (
+                        <div key={idx} className="flex items-center justify-between p-3 rounded-xl border border-border bg-muted/20">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-foreground truncate">{m.name}</p>
+                            <p className="text-xs text-muted-foreground truncate">{m.email}</p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-600">
+                              {m.role}
+                            </span>
+                            <button 
+                              onClick={() => {
+                                setTeamMembers(prev => prev.filter(member => member.email !== m.email));
+                                toast.success(`Invitation for ${m.name} cancelled.`);
+                              }}
+                              className="p-1 hover:text-destructive text-muted-foreground transition-colors cursor-pointer border-none bg-transparent"
+                              title="Cancel Invite"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                      {teamMembers.filter(m => m.status === 'Pending').length === 0 && (
+                        <p className="text-xs text-muted-foreground text-center py-2">No pending invitations.</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </main>
+          );
+        })()}
 
         {/* --- MODULE 11: DEEP ANALYTICS --- */}
         {activeTab === 'analytics' && (() => {
