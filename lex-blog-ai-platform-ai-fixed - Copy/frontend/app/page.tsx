@@ -6,7 +6,7 @@ import { WorkflowProgress } from '@/components/workflow-progress';
 import { BlogDisplay } from '@/components/blog-display';
 import { useBlogStore } from '@/lib/store';
 // TEMP DEVELOPMENT AUTH — remove these imports when the backend auth is ready.
-import { isAuthenticated, tempLogout, getCurrentRole, type Role } from '@/lib/temp-auth';
+import { isAuthenticated, tempLogout, getCurrentRole, canAccessTab, getLandingTab, type Role } from '@/lib/temp-auth';
 import { toast, Toaster } from 'sonner';
 import {
   LayoutDashboard,
@@ -280,6 +280,21 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<
     'dashboard' | 'writer' | 'templates' | 'keywords' | 'blogs' | 'media' | 'integrations' | 'analytics' | 'settings' | 'team'
   >('dashboard');
+
+  // TEMP DEVELOPMENT AUTH — role-based route protection (Phase 4).
+  // Centralized guard: if the current role may not access the active tab
+  // (e.g. a USER on 'team', whether via sidebar, deep link, or restored
+  // state), redirect to the role's landing tab. Permission rules live in
+  // @/lib/temp-auth (canAccessTab/getLandingTab) so backend integration only
+  // swaps the auth provider. Runs after authReady so it never races the
+  // session check.
+  useEffect(() => {
+    if (!authReady) return;
+    if (!canAccessTab(currentRole, activeTab)) {
+      setActiveTab(getLandingTab(currentRole));
+    }
+  }, [authReady, currentRole, activeTab]);
+  // END TEMP DEVELOPMENT AUTH
 
   // GitHub Settings States
   const [githubToken, setGithubToken] = useState('');
@@ -1282,6 +1297,10 @@ export default function Home() {
             <span>Integrations</span>
           </button>
 
+          {/* Team Management — role-gated nav item (hidden for USER).
+              Uses the same permission helper as the route guard so sidebar
+              and access rules can never drift apart. */}
+          {canAccessTab(currentRole, 'team') && (
           <button
             onClick={() => setActiveTab('team')}
             className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-all duration-150 ${activeTab === 'team'
@@ -1292,6 +1311,7 @@ export default function Home() {
             <Users className="h-5 w-5" />
             <span>Team Management</span>
           </button>
+          )}
 
           <button
             onClick={() => setActiveTab('analytics')}
@@ -2669,7 +2689,9 @@ export default function Home() {
         )}
 
         {/* --- MODULE 10: TEAM MANAGEMENT --- */}
-        {activeTab === 'team' && (() => {
+        {/* Route guard: only render for roles allowed the 'team' tab (USER is
+            redirected away by the tab-guard effect; this prevents any flash). */}
+        {activeTab === 'team' && canAccessTab(currentRole, 'team') && (() => {
           const filteredMembers = teamMembers.filter(m => {
             const matchesSearch = m.name.toLowerCase().includes(teamSearchQuery.toLowerCase()) || 
                                   m.email.toLowerCase().includes(teamSearchQuery.toLowerCase());
