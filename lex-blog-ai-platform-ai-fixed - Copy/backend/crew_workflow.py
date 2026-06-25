@@ -209,6 +209,101 @@ INDUSTRY_OUTLINE_TEMPLATES = {
 }
 
 
+INDUSTRY_EXAMPLES = {
+    "agriculture": [
+        "precision farming", "crop monitoring", "soil health analysis",
+        "yield prediction", "agricultural drones"
+    ],
+    "food": [
+        "food safety tracking", "quality control", "cold chain monitoring",
+        "inventory planning", "consumer demand forecasting"
+    ],
+    "hospitality_travel": [
+        "guest personalization", "booking automation", "dynamic pricing",
+        "travel itinerary planning", "customer review analysis"
+    ],
+    "logistics": [
+        "route optimization", "warehouse automation", "shipment tracking",
+        "last-mile delivery planning", "demand forecasting"
+    ],
+    "retail_ecommerce": [
+        "personalized recommendations", "inventory management", "cart abandonment recovery",
+        "customer segmentation", "dynamic pricing"
+    ],
+    "fashion_lifestyle": [
+        "trend forecasting", "virtual try-ons", "personalized product suggestions",
+        "sustainable sourcing", "brand positioning"
+    ],
+    "technology": [
+        "cloud automation", "cybersecurity monitoring", "data analytics",
+        "software workflow automation", "AI-powered product features"
+    ],
+    "finance": [
+        "fraud detection", "credit scoring", "risk analysis",
+        "KYC automation", "investment insights"
+    ],
+    "real_estate_construction": [
+        "property valuation", "construction planning", "smart building management",
+        "buyer lead scoring", "project cost estimation"
+    ],
+    "energy_environment": [
+        "energy demand forecasting", "carbon tracking", "renewable energy monitoring",
+        "waste optimization", "sustainability reporting"
+    ],
+    "healthcare": [
+        "medical imaging", "patient monitoring", "electronic health records",
+        "telemedicine", "hospital workflow automation"
+    ],
+    "education": [
+        "adaptive learning", "student performance analytics", "online assessments",
+        "personalized learning paths", "learning management systems"
+    ],
+    "media_marketing": [
+        "campaign optimization", "audience segmentation", "content personalization",
+        "social media analytics", "SEO performance tracking"
+    ],
+    "business_services": [
+        "client reporting", "workflow automation", "lead qualification",
+        "business intelligence dashboards", "process optimization"
+    ],
+    "legal_government": [
+        "document review", "compliance tracking", "case management",
+        "public service automation", "identity verification"
+    ],
+    "manufacturing": [
+        "predictive maintenance", "quality inspection", "production planning",
+        "supply chain optimization", "factory automation"
+    ],
+    "consumer_services": [
+        "service scheduling", "customer support automation", "field staff tracking",
+        "quality feedback analysis", "repeat booking optimization"
+    ],
+    "nonprofit_social": [
+        "donor management", "impact measurement", "volunteer coordination",
+        "community outreach", "fundraising campaign analysis"
+    ],
+    "sports_entertainment": [
+        "fan engagement", "performance analytics", "event ticketing",
+        "content distribution", "sponsorship insights"
+    ],
+    "creative": [
+        "portfolio presentation", "content ideation", "visual storytelling",
+        "brand identity design", "creative workflow management"
+    ],
+    "outsourcing_support": [
+        "ticket routing", "call quality analysis", "agent productivity tracking",
+        "knowledge base automation", "customer satisfaction scoring"
+    ],
+    "research_science": [
+        "data collection", "laboratory workflow tracking", "research trend analysis",
+        "scientific reporting", "knowledge discovery"
+    ],
+    "default": [
+        "industry use cases", "operational improvements", "customer experience",
+        "business growth", "future trends"
+    ],
+}
+
 INDUSTRY_KEYWORDS = {
     "agriculture": [
         "agriculture", "agribusiness", "agritech", "animal husbandry", "aquaculture",
@@ -352,6 +447,10 @@ def get_industry_outline(industry: str, topic: str = "", keywords: List[str] | N
     group = detect_industry_group(industry, topic, keywords)
     return INDUSTRY_OUTLINE_TEMPLATES.get(group, INDUSTRY_OUTLINE_TEMPLATES["default"])
 
+def get_industry_examples(industry: str, topic: str = "", keywords: List[str] | None = None) -> List[str]:
+    group = detect_industry_group(industry, topic, keywords)
+    return INDUSTRY_EXAMPLES.get(group, INDUSTRY_EXAMPLES["default"])
+
 
 async def _emit(step_number: int, step_name: str, progress: int, message: str) -> Dict:
     return {
@@ -439,6 +538,9 @@ Rules:
         outline_sections = get_industry_outline(industry, topic, blog_request.keywords)
         outline_text = "\n".join(f"- {section}" for section in outline_sections)
 
+        industry_examples = get_industry_examples(industry, topic, blog_request.keywords)
+        examples_text = "\n".join(f"- {example}" for example in industry_examples)
+
         structure_prompt = f"""
 Create a practical, industry-specific blog structure.
 
@@ -483,6 +585,8 @@ Topic: {topic}
 Content Angle: {content_angle}
 Keywords: {keywords_str}
 Industry: {industry}
+Industry-Specific Examples:
+{examples_text}
 Audience: {audience}
 Tone: {blog_request.tone}
 Target Length: {word_count} words
@@ -499,6 +603,9 @@ Rules:
 - Write a highly comprehensive and engaging blog post of approximately {word_count} words. Do not truncate the content.
 - Follow the content angle strongly throughout the article.
 - Make the examples, use cases, and challenges specific to the selected industry.
+- Use the provided industry-specific examples naturally throughout the article.
+- Include at least 2-3 relevant examples from the provided list.
+- Avoid generic examples from unrelated industries.
 - Do not use the same generic introduction pattern every time.
 - Do not use the same heading pattern for every industry.
 - Format the blog with professional blogging standards: use clear, hierarchy-based Markdown headings (## and ###).
