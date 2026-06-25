@@ -73,3 +73,31 @@ export function isAuthenticated(): boolean {
   if (typeof window === "undefined") return false;
   return localStorage.getItem(AUTH_KEY) !== null;
 }
+
+// The only three roles the UI knows about.
+export type Role = "SUPER_ADMIN" | "ADMIN" | "USER";
+
+/**
+ * Read the current user's role from the authenticated user object.
+ *
+ * BACKEND PREPARATION: this reads `role` off the stored user object — the same
+ * shape the backend will return after login. When the real API is wired up,
+ * only this function needs to change (or be replaced by the user object from
+ * the auth response); every UI role check already consumes its return value.
+ *
+ * Defaults to "USER" (least privilege) when no/invalid role is present.
+ */
+export function getCurrentRole(): Role {
+  if (typeof window === "undefined") return "USER";
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    if (!raw) return "USER";
+    const role = JSON.parse(raw)?.role;
+    if (role === "SUPER_ADMIN" || role === "ADMIN" || role === "USER") {
+      return role;
+    }
+  } catch {
+    /* fall through to default */
+  }
+  return "USER";
+}
