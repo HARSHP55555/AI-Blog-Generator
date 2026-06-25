@@ -96,6 +96,10 @@ export function BlogForm({ prefill }: { prefill?: any }) {
       finalTopic += "\n\n[Writing Instructions]:\n- " + instructionsList.join("\n- ");
     }
 
+    const userStr = typeof window !== 'undefined' ? localStorage.getItem("user") : null;
+    const user = userStr ? JSON.parse(userStr) : null;
+    const user_id = user?.email || undefined;
+
     const request: BlogRequest = {
       topic: finalTopic,
       keywords: tags,
@@ -105,6 +109,7 @@ export function BlogForm({ prefill }: { prefill?: any }) {
       word_count: wordCount,
       author_name: '', // Optional parameters
       author_website: '',
+      user_id,
     };
 
     connect(request);

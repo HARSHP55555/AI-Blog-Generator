@@ -35,8 +35,24 @@ export function LoginForm() {
     e.preventDefault();
     if (!validate()) return;
     setSubmitting(true);
-    await new Promise((r) => setTimeout(r, 1100));
-    setSubmitting(false);
+    try {
+      const response = await fetch("http://localhost:8000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: values.email, password: values.password }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setErrors({ email: data.detail || "Invalid email or password." });
+      } else {
+        localStorage.setItem("user", JSON.stringify(data.user));
+        window.location.href = "/";
+      }
+    } catch (err) {
+      setErrors({ email: "Connection failed. Make sure the backend is running." });
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (

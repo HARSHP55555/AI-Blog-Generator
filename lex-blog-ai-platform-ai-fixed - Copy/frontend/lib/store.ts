@@ -19,6 +19,7 @@ export interface BlogRequest {
   word_count: number;
   author_name?: string;
   author_website?: string;
+  user_id?: string;
 }
 
 export interface BlogMetadata {
