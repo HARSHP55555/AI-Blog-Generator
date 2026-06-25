@@ -5,6 +5,8 @@ import { BlogForm } from '@/components/blog-form';
 import { WorkflowProgress } from '@/components/workflow-progress';
 import { BlogDisplay } from '@/components/blog-display';
 import { useBlogStore } from '@/lib/store';
+// TEMP DEVELOPMENT AUTH — remove these imports when the backend auth is ready.
+import { isAuthenticated, tempLogout } from '@/lib/temp-auth';
 import { toast, Toaster } from 'sonner';
 import {
   LayoutDashboard,
@@ -240,6 +242,22 @@ export default function Home() {
     generatedImageUrl,
     setGeneratedImageUrl
   } = useBlogStore();
+
+  // TEMP DEVELOPMENT AUTH
+  // Replace with backend authentication when the Login API is available.
+  // Client-side route protection: redirect to /auth if there is no session.
+  // `authReady` gates rendering so protected content never flashes before the
+  // auth check completes. To remove: delete this block and the `authReady`
+  // guard in the return below.
+  const [authReady, setAuthReady] = useState(false);
+  useEffect(() => {
+    if (!isAuthenticated()) {
+      window.location.href = '/auth';
+      return;
+    }
+    setAuthReady(true);
+  }, []);
+  // END TEMP DEVELOPMENT AUTH
 
   const [activeTab, setActiveTab] = useState<
     'dashboard' | 'writer' | 'templates' | 'keywords' | 'blogs' | 'media' | 'integrations' | 'analytics' | 'settings'
@@ -1101,6 +1119,18 @@ export default function Home() {
     }
   }, [totalBlogPages, blogPage]);
 
+  // TEMP DEVELOPMENT AUTH
+  // Block protected content until the session check completes (see guard above).
+  // Remove this block when backend authentication is ready.
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background text-muted-foreground">
+        <Loader2 className="h-6 w-6 animate-spin" />
+      </div>
+    );
+  }
+  // END TEMP DEVELOPMENT AUTH
+
   return (
     <div className="min-h-screen flex bg-background text-foreground transition-all duration-200">
       {/* Sidebar Navigation */}
@@ -1316,9 +1346,9 @@ export default function Home() {
                     <DropdownMenuItem
                       variant="destructive"
                       onSelect={() => {
-                        if (typeof window !== 'undefined') {
-                          localStorage.removeItem('user');
-                        }
+                        // TEMP DEVELOPMENT AUTH — clears the temp session.
+                        // Replace with backend logout when available.
+                        tempLogout();
                         window.location.href = '/auth';
                       }}
                       className="gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-destructive cursor-pointer focus:bg-destructive/10 focus:text-destructive [&_svg]:size-5 [&_svg]:!text-destructive transition-colors"

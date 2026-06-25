@@ -1,3 +1,4 @@
+import { Toaster } from "sonner";
 import { AuthLayout } from "@/components/auth/auth-layout";
 import { AuthForm } from "@/components/auth/auth-form";
 import { ProductShowcase } from "@/components/auth/showcase/product-showcase";
@@ -15,6 +16,7 @@ export default function AuthPage() {
         }
         showcase={<ProductShowcase />}
       />
+      <Toaster position="bottom-right" richColors />
     </div>
   );
 }
