@@ -31,6 +31,7 @@ class BlogRequest(BaseModel):
     word_count: int = 750
     author_name: str = ""
     author_website: str = ""
+    user_id: str | None = None
 
 
 GENERAL_SYSTEM_PROMPT = """
@@ -452,6 +453,13 @@ def get_industry_examples(industry: str, topic: str = "", keywords: List[str] | 
     return INDUSTRY_EXAMPLES.get(group, INDUSTRY_EXAMPLES["default"])
 
 
+def count_words(text: str) -> int:
+    if not text:
+        return 0
+    return len(text.strip().split())
+
+
+
 async def _emit(step_number: int, step_name: str, progress: int, message: str) -> Dict:
     return {
         "type": "step_progress",
@@ -590,6 +598,14 @@ Industry-Specific Examples:
 Audience: {audience}
 Tone: {blog_request.tone}
 Target Length: {word_count} words
+
+Requirements:
+- Minimum length: {word_count - 50} words
+- Maximum length: {word_count + 50} words
+- Never generate less than the minimum.
+- Expand each section with examples, explanations, and practical insights.
+- Ensure all sections are fully developed.
+- Use the complete word budget.
 Variation Seed: {variation_seed}
 """
         if custom_instructions:
@@ -710,6 +726,31 @@ Rules for Polishing:
 """.strip()
 
         final_blog = await groq_client.generate_content(humanize_prompt, system=GENERAL_SYSTEM_PROMPT, max_tokens=2800)
+        actual_words = count_words(final_blog)
+        logger.info(f"Word Count Check | Target={word_count} | Generated={actual_words}")
+
+        # Auto-expand if too short (less than 90% of target word count)
+        if actual_words < (word_count * 0.90):
+            missing_words = word_count - actual_words
+            logger.info(f"Blog too short ({actual_words} words). Expanding by approximately {missing_words} words to reach target of {word_count} words.")
+            
+            expand_prompt = f"""
+You are a professional blog editor. The following blog post is too short ({actual_words} words) and needs to be expanded to reach its target of {word_count} words.
+Please expand the blog post by adding approximately {missing_words} words.
+
+Requirements:
+- Preserve all existing headings and markdown structure.
+- Add real-world examples, case studies, practical tips, and detailed explanations to the existing sections to expand their depth.
+- Keep the writing style, tone, and formatting consistent.
+- Return ONLY the full, complete expanded blog post. Do not add any introductory or concluding comments.
+
+BLOG TO EXPAND:
+{final_blog}
+"""
+            final_blog = await groq_client.generate_content(expand_prompt, system=GENERAL_SYSTEM_PROMPT, max_tokens=2800)
+            actual_words = count_words(final_blog)
+            logger.info(f"Expanded Blog Word Count={actual_words}")
+
         yield {"type": "step_complete", "step_number": 7, "step_name": "Humanize Blog", "content": final_blog[:600] + "..."}
         await asyncio.sleep(0.15)
 

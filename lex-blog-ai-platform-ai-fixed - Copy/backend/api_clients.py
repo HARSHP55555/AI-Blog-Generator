@@ -417,4 +417,10 @@ def _extract_between(text: str, marker: str) -> str:
     idx = text.find(marker)
     if idx == -1:
         return ""
-    return text[idx + len(marker):].split("\n", 1)[0].strip()
+    after_marker = text[idx + len(marker):].strip()
+    for line in after_marker.split("\n"):
+        line_clean = line.strip()
+        if line_clean:
+            return line_clean
+    return ""
+

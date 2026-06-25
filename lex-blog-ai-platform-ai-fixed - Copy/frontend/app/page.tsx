@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { BlogForm } from '@/components/blog-form';
 import { WorkflowProgress } from '@/components/workflow-progress';
 import { BlogDisplay } from '@/components/blog-display';
@@ -51,8 +51,16 @@ import {
   ShieldCheck,
   GitBranch,
   Globe,
-  ArrowUpRight
+  ArrowUpRight,
+  LogOut
 } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8000';
 
@@ -234,7 +242,7 @@ export default function Home() {
   } = useBlogStore();
 
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'writer' | 'templates' | 'keywords' | 'planner' | 'blogs' | 'media' | 'integrations' | 'team' | 'analytics' | 'settings'
+    'dashboard' | 'writer' | 'templates' | 'keywords' | 'blogs' | 'media' | 'integrations' | 'analytics' | 'settings'
   >('dashboard');
 
   // GitHub Settings States
@@ -332,13 +340,23 @@ export default function Home() {
   const [showPlanModal, setShowPlanModal] = useState(false);
 
   const fetchProfileSettings = async () => {
+    if (typeof window !== 'undefined') {
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        try {
+          const user = JSON.parse(userStr);
+          setFirstName(user.first_name || 'John');
+          setLastName(user.last_name || 'Doe');
+          setEmail(user.email || 'admin@asmblog.ai');
+        } catch (err) {
+          console.error("Failed to parse user from localStorage", err);
+        }
+      }
+    }
     try {
       const res = await fetch(`${BACKEND_URL}/api/settings/profile`);
       const data = await res.json();
       if (data.status === 'success') {
-        setFirstName(data.first_name || 'John');
-        setLastName(data.last_name || 'Doe');
-        setEmail(data.email || 'admin@asmblog.ai');
         setActivePlan(data.active_plan || 'Pro Marketer Plan');
         setMonthlyQuota(data.monthly_quota || 200000);
       }
@@ -364,6 +382,19 @@ export default function Home() {
       });
       const data = await res.json();
       if (data.status === 'success') {
+        if (typeof window !== 'undefined') {
+          const userStr = localStorage.getItem("user");
+          if (userStr) {
+            try {
+              const user = JSON.parse(userStr);
+              user.first_name = firstName;
+              user.last_name = lastName;
+              localStorage.setItem("user", JSON.stringify(user));
+            } catch (err) {
+              console.error("Failed to update user in localStorage", err);
+            }
+          }
+        }
         toast.success('User Profile settings saved successfully!');
         loadStats();
       } else {
@@ -405,87 +436,59 @@ export default function Home() {
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true);
+    if (typeof window !== 'undefined') {
+      const userStr = localStorage.getItem("user");
+      if (!userStr) {
+        window.location.href = "/auth";
+      }
+    }
   }, []);
 
   // Assistant states
   const [assistantAction, setAssistantAction] = useState<string | null>(null);
 
-  const runAssistantAction = (actionType: 'improve' | 'rewrite' | 'expand' | 'humanize') => {
+  const runAssistantAction = async (actionType: 'improve' | 'rewrite' | 'expand' | 'humanize') => {
     if (!finalBlog) return;
     setAssistantAction(actionType);
 
-    setTimeout(() => {
-      setAssistantAction(null);
-      let updatedText = finalBlog;
-
-      if (actionType === 'improve') {
-        updatedText = finalBlog.replace(
-          /(\bcyber\s+crimes?\b)/gi,
-          "**$1**"
-        ) + "\n\n### Practical Safeguards Checklist\n- **Precaution 1**: Deploy dual-factor authentication on administrative portals.\n- **Precaution 2**: Set access control lists matching roles strictly.\n- **Precaution 3**: Audit network firewalls monthly.";
-      } else if (actionType === 'rewrite') {
-        updatedText = "### Re-evaluated Content Strategy\n\n" + finalBlog;
-      } else if (actionType === 'expand') {
-        updatedText = finalBlog + "\n\n## Extended Guidance: Industry Implementation\n\nUnder current digital standards, organizations failing to protect sensitive user data face significant reputational and compliance risks. Best practices mandate establishing comprehensive security safeguards.";
-      } else if (actionType === 'humanize') {
-        updatedText = finalBlog
-          .replace(/it is important to note that/gi, "observe that")
-          .replace(/delve into the details of/gi, "examine")
-          .replace(/furthermore/gi, "also");
-      }
-
-      setFinalResult({
-        final_blog: updatedText,
-        titles: titles || undefined,
-        structure: structure || undefined,
-        metadata: metadata || undefined,
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/blog/assistant`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          content: finalBlog,
+          action: actionType,
+        }),
       });
-    }, 1200);
+      const data = await res.json();
+      if (data.status === 'success') {
+        setFinalResult({
+          final_blog: data.content,
+          titles: titles || undefined,
+          structure: structure || undefined,
+          metadata: metadata || undefined,
+        });
+        toast.success(`Successfully applied AI ${actionType} action!`);
+      } else {
+        toast.error(`Assistant action failed: ${data.detail || 'Unknown error'}`);
+      }
+    } catch (e: any) {
+      console.error(`AI Assistant error`, e);
+      toast.error(`Failed to reach AI Assistant: ${e.message}`);
+    } finally {
+      setAssistantAction(null);
+    }
   };
 
   // Prefill state for the AI Writer
   const [writerPrefill, setWriterPrefill] = useState<any>(null);
 
   // Selected Dashboard Metric
-  const [selectedDashboardMetric, setSelectedDashboardMetric] = useState<'blogs' | 'seo' | 'traffic' | 'spend'>('traffic');
-
-  const chartDatasets = {
-    blogs: {
-      title: "Blogs Generated Count",
-      subtitle: "Daily count of generated articles",
-      stroke: "#9333ea",
-      path: "M0,90 Q15,85 30,70 T60,50 T80,30 T100,15",
-      areaPath: "M0,90 Q15,85 30,70 T60,50 T80,30 T100,15 L100,100 L0,100 Z",
-      labels: ["Jun 1", "Jun 4", "Jun 8", "Jun 12", "Jun 16"]
-    },
-    seo: {
-      title: "Average SEO optimization score",
-      subtitle: "Real-time crawler readiness scores",
-      stroke: "#0ea5e9",
-      path: "M0,80 Q20,75 40,78 T70,68 T100,60",
-      areaPath: "M0,80 Q20,75 40,78 T70,68 T100,60 L100,100 L0,100 Z",
-      labels: ["Jun 1", "Jun 4", "Jun 8", "Jun 12", "Jun 16"]
-    },
-    traffic: {
-      title: "Organic Pageviews & Clicks",
-      subtitle: "Correlation between output and traffic",
-      stroke: "#10b981",
-      path: "M0,80 Q10,70 20,75 T40,40 T60,50 T80,20 T100,10",
-      areaPath: "M0,80 Q10,70 20,75 T40,40 T60,50 T80,20 T100,10 L100,100 L0,100 Z",
-      labels: ["Mar 1", "Mar 8", "Mar 15", "Mar 22", "Mar 29"]
-    },
-    spend: {
-      title: "AI Spend & Token Cost",
-      subtitle: "AI generation credit utilization",
-      stroke: "#ef4444",
-      path: "M0,20 Q15,40 35,45 T70,55 T100,85",
-      areaPath: "M0,20 Q15,40 35,45 T70,55 T100,85 L100,100 L0,100 Z",
-      labels: ["Jun 1", "Jun 4", "Jun 8", "Jun 12", "Jun 16"]
-    }
-  };
-
-  // Search queries
-  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedDashboardMetric, setSelectedDashboardMetric] = useState<'blogs' | 'seo'>('blogs');
+  const [graphTimeRange, setGraphTimeRange] = useState<'1d' | '7d' | '30d' | '90d'>('7d');
+  const [activityFilter, setActivityFilter] = useState<'1D' | '7D' | '30D' | 'ALL'>('ALL');
 
   // Dashboard Stats
   const [stats, setStats] = useState({
@@ -503,6 +506,206 @@ export default function Home() {
   const [templates, setTemplates] = useState<TemplateItem[]>([]);
   const [media, setMedia] = useState<MediaItem[]>([]);
   const [plannerEvents, setPlannerEvents] = useState<PlannerEvent[]>([]);
+
+  // Blogs database edit/filter/pagination states
+  const [editingBlog, setEditingBlog] = useState<BlogItem | null>(null);
+  const [editingBlogTitle, setEditingBlogTitle] = useState('');
+  const [editingBlogContent, setEditingBlogContent] = useState('');
+  const [editingBlogStatus, setEditingBlogStatus] = useState<'Published' | 'Scheduled' | 'Draft'>('Draft');
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+  const [blogDateFilter, setBlogDateFilter] = useState<'all' | 'today' | 'yesterday' | '7d' | '30d' | 'custom'>('all');
+  const [blogStartDate, setBlogStartDate] = useState('');
+  const [blogEndDate, setBlogEndDate] = useState('');
+  const [blogPage, setBlogPage] = useState(1);
+
+  const avgSeoScore = useMemo(() => {
+    return blogs.length > 0 ? Math.round(blogs.reduce((acc, b) => acc + b.seoScore, 0) / blogs.length) : 0;
+  }, [blogs]);
+
+  const chartData = useMemo(() => {
+    const now = new Date();
+    let points: { label: string; value: number }[] = [];
+    let labels: string[] = [];
+
+    const getBlogTimestamp = (blog: BlogItem) => {
+      if (blog.id.startsWith('blog-')) {
+        const ts = parseInt(blog.id.replace('blog-', ''), 10);
+        if (!isNaN(ts)) return ts;
+      }
+      return new Date(blog.createdAt).getTime();
+    };
+
+    if (graphTimeRange === '1d') {
+      const intervals = 6;
+      const hoursAgo = Array.from({ length: intervals }, (_, i) => (intervals - 1 - i) * 4);
+
+      points = hoursAgo.map(hours => {
+        const timeLimit = now.getTime() - hours * 60 * 60 * 1000;
+        const labelDate = new Date(timeLimit);
+        const label = labelDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+
+        const filteredBlogs = blogs.filter(b => getBlogTimestamp(b) <= timeLimit);
+
+        let value = 0;
+        if (selectedDashboardMetric === 'blogs') {
+          value = filteredBlogs.length;
+        } else {
+          const scores = filteredBlogs.map(b => b.seoScore);
+          value = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
+        }
+
+        return { label, value };
+      });
+
+      labels = points.map(p => p.label);
+    } else {
+      const days = graphTimeRange === '7d' ? 7 : graphTimeRange === '30d' ? 30 : 90;
+      const dates = Array.from({ length: days }, (_, i) => {
+        const d = new Date();
+        d.setDate(now.getDate() - (days - 1 - i));
+        d.setHours(23, 59, 59, 999);
+        return d;
+      });
+
+      points = dates.map(dateLimit => {
+        const timeLimit = dateLimit.getTime();
+        const label = dateLimit.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+        const filteredBlogs = blogs.filter(b => getBlogTimestamp(b) <= timeLimit);
+
+        let value = 0;
+        if (selectedDashboardMetric === 'blogs') {
+          value = filteredBlogs.length;
+        } else {
+          const scores = filteredBlogs.map(b => b.seoScore);
+          value = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
+        }
+
+        return { label, value };
+      });
+
+      if (days === 7) {
+        labels = points.map(p => p.label);
+      } else {
+        const step = Math.ceil(days / 5);
+        labels = points.filter((_, idx) => idx % step === 0 || idx === points.length - 1).map(p => p.label);
+      }
+    }
+
+    const values = points.map(p => p.value);
+    const minVal = Math.min(...values, 0);
+    const maxVal = Math.max(...values, 10);
+
+    const getX = (idx: number) => {
+      if (points.length <= 1) return 50;
+      return (idx / (points.length - 1)) * 100;
+    };
+
+    const getY = (val: number) => {
+      if (maxVal === minVal) return 50;
+      return 85 - ((val - minVal) / (maxVal - minVal)) * 70;
+    };
+
+    let path = '';
+    let areaPath = '';
+    if (points.length > 0) {
+      path = `M${getX(0)},${getY(points[0].value)}`;
+      for (let i = 1; i < points.length; i++) {
+        path += ` L${getX(i)},${getY(points[i].value)}`;
+      }
+      areaPath = `${path} L100,100 L0,100 Z`;
+    }
+
+    return {
+      path,
+      areaPath,
+      labels,
+      minVal,
+      maxVal,
+      stroke: selectedDashboardMetric === 'blogs' ? '#9333ea' : '#0ea5e9',
+      title: selectedDashboardMetric === 'blogs' ? 'Total Blogs Live Progression' : 'Average SEO Score Progression',
+      subtitle: selectedDashboardMetric === 'blogs' ? 'Cumulative count of active blog articles' : 'Running average of SEO optimization quality'
+    };
+  }, [blogs, selectedDashboardMetric, graphTimeRange]);
+
+  const miniBlogsPath = useMemo(() => {
+    const now = new Date();
+    const dates = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(now.getDate() - (6 - i));
+      d.setHours(23, 59, 59, 999);
+      return d;
+    });
+    const getBlogTimestamp = (blog: BlogItem) => {
+      if (blog.id.startsWith('blog-')) {
+        const ts = parseInt(blog.id.replace('blog-', ''), 10);
+        if (!isNaN(ts)) return ts;
+      }
+      return new Date(blog.createdAt).getTime();
+    };
+    const counts = dates.map(dLimit => blogs.filter(b => getBlogTimestamp(b) <= dLimit.getTime()).length);
+    const minVal = Math.min(...counts, 0);
+    const maxVal = Math.max(...counts, 10);
+    const getX = (idx: number) => (idx / 6) * 100;
+    const getY = (val: number) => maxVal === minVal ? 15 : 25 - ((val - minVal) / (maxVal - minVal)) * 20;
+    let p = `M${getX(0)},${getY(counts[0])}`;
+    for (let i = 1; i < counts.length; i++) {
+      p += ` L${getX(i)},${getY(counts[i])}`;
+    }
+    return p;
+  }, [blogs]);
+
+  const miniSeoPath = useMemo(() => {
+    const now = new Date();
+    const dates = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(now.getDate() - (6 - i));
+      d.setHours(23, 59, 59, 999);
+      return d;
+    });
+    const getBlogTimestamp = (blog: BlogItem) => {
+      if (blog.id.startsWith('blog-')) {
+        const ts = parseInt(blog.id.replace('blog-', ''), 10);
+        if (!isNaN(ts)) return ts;
+      }
+      return new Date(blog.createdAt).getTime();
+    };
+    const scores = dates.map(dLimit => {
+      const filtered = blogs.filter(b => getBlogTimestamp(b) <= dLimit.getTime());
+      return filtered.length > 0 ? Math.round(filtered.reduce((a, b) => a + b.seoScore, 0) / filtered.length) : 0;
+    });
+    const minVal = Math.min(...scores, 0);
+    const maxVal = Math.max(...scores, 100);
+    const getX = (idx: number) => (idx / 6) * 100;
+    const getY = (val: number) => maxVal === minVal ? 15 : 25 - ((val - minVal) / (maxVal - minVal)) * 20;
+    let p = `M${getX(0)},${getY(scores[0])}`;
+    for (let i = 1; i < scores.length; i++) {
+      p += ` L${getX(i)},${getY(scores[i])}`;
+    }
+    return p;
+  }, [blogs]);
+
+  const filteredActivity = useMemo(() => {
+    if (!stats.recent_activity) return [];
+    const now = Date.now() / 1000;
+    return stats.recent_activity.filter((act: any) => {
+      if (!act.timestamp) return true;
+      const diff = now - act.timestamp;
+      if (activityFilter === '1D') {
+        return diff <= 24 * 60 * 60;
+      }
+      if (activityFilter === '7D') {
+        return diff <= 7 * 24 * 60 * 60;
+      }
+      if (activityFilter === '30D') {
+        return diff <= 30 * 24 * 60 * 60;
+      }
+      return true;
+    });
+  }, [stats.recent_activity, activityFilter]);
+
+
 
   // Active module states
   const [keywordQuery, setKeywordQuery] = useState('');
@@ -553,7 +756,21 @@ export default function Home() {
   // Load blogs from backend
   const loadBlogs = async () => {
     try {
-      const res = await fetch(`${BACKEND_URL}/api/blogs`);
+      let url = `${BACKEND_URL}/api/blogs`;
+      if (typeof window !== 'undefined') {
+        const userStr = localStorage.getItem("user");
+        if (userStr) {
+          try {
+            const user = JSON.parse(userStr);
+            if (user?.email) {
+              url = `${BACKEND_URL}/api/blogs?user_id=${encodeURIComponent(user.email)}`;
+            }
+          } catch (err) {
+            console.error("Failed to parse user for loadBlogs", err);
+          }
+        }
+      }
+      const res = await fetch(url);
       const data = await res.json();
       if (data.status === 'success') {
         setBlogs(data.blogs);
@@ -653,13 +870,12 @@ export default function Home() {
   };
 
   // Handle keyword research
-  const handleKeywordResearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!keywordQuery.trim()) return;
+  const searchKeywords = async (query: string) => {
+    if (!query.trim()) return;
 
     try {
       setKeywordsLoading(true);
-      const res = await fetch(`${BACKEND_URL}/api/keywords/research?query=${encodeURIComponent(keywordQuery)}`);
+      const res = await fetch(`${BACKEND_URL}/api/keywords/research?query=${encodeURIComponent(query)}`);
       const data = await res.json();
       if (data.status === 'success') {
         setKeywordResults(data.keywords);
@@ -669,6 +885,11 @@ export default function Home() {
     } finally {
       setKeywordsLoading(false);
     }
+  };
+
+  const handleKeywordResearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    searchKeywords(keywordQuery);
   };
 
   // Handle AI cover image generation
@@ -758,11 +979,125 @@ export default function Home() {
     setInviteEmail('');
   };
 
-  // Search filtering
-  const filteredBlogs = blogs.filter(item =>
-    item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    item.topic.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  // Helper to count words
+  const countWords = (text: string) => {
+    return text.trim().split(/\s+/).filter(Boolean).length;
+  };
+
+  // Handle saving edited blog
+  const handleSaveEdit = async () => {
+    if (!editingBlog) return;
+    setIsSavingEdit(true);
+    const updatedBlog: BlogItem = {
+      ...editingBlog,
+      title: editingBlogTitle,
+      content: editingBlogContent,
+      status: editingBlogStatus,
+      wordCount: countWords(editingBlogContent),
+    };
+
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/blogs`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(updatedBlog),
+      });
+      const data = await res.json();
+      if (data.status === 'success') {
+        toast.success('Blog updated successfully');
+        setEditingBlog(null);
+        loadBlogs();
+        loadStats();
+      } else {
+        toast.error('Failed to update blog');
+      }
+    } catch (e) {
+      console.error('Error updating blog', e);
+      toast.error('Failed to update blog. Make sure backend is running.');
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
+  // Date-wise filtering logic
+  const filteredBlogs = useMemo(() => {
+    return blogs.filter(blog => {
+      if (!blog.createdAt) return true;
+
+      // Parse blog date
+      const blogDate = new Date(blog.createdAt);
+      if (isNaN(blogDate.getTime())) return true;
+
+      // Reset hours to start of day for accurate comparison
+      const blogTime = new Date(blogDate.getFullYear(), blogDate.getMonth(), blogDate.getDate()).getTime();
+
+      const now = new Date();
+      const todayTime = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+
+      if (blogDateFilter === 'today') {
+        return blogTime === todayTime;
+      }
+
+      if (blogDateFilter === 'yesterday') {
+        const yesterdayTime = todayTime - 24 * 60 * 60 * 1000;
+        return blogTime === yesterdayTime;
+      }
+
+      if (blogDateFilter === '7d') {
+        const sevenDaysAgoTime = todayTime - 7 * 24 * 60 * 60 * 1000;
+        return blogTime >= sevenDaysAgoTime;
+      }
+
+      if (blogDateFilter === '30d') {
+        const thirtyDaysAgoTime = todayTime - 30 * 24 * 60 * 60 * 1000;
+        return blogTime >= thirtyDaysAgoTime;
+      }
+
+      if (blogDateFilter === 'custom') {
+        if (blogStartDate) {
+          const start = new Date(blogStartDate);
+          if (!isNaN(start.getTime())) {
+            const startTime = new Date(start.getFullYear(), start.getMonth(), start.getDate()).getTime();
+            if (blogTime < startTime) return false;
+          }
+        }
+        if (blogEndDate) {
+          const end = new Date(blogEndDate);
+          if (!isNaN(end.getTime())) {
+            const endTime = new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime();
+            if (blogTime > endTime) return false;
+          }
+        }
+      }
+
+      return true;
+    });
+  }, [blogs, blogDateFilter, blogStartDate, blogEndDate]);
+
+  // Reset page to 1 when filters change
+  useEffect(() => {
+    setBlogPage(1);
+  }, [blogDateFilter, blogStartDate, blogEndDate]);
+
+  // Paginated blogs logic (10 blogs per page)
+  const paginatedBlogs = useMemo(() => {
+    const startIndex = (blogPage - 1) * 10;
+    return filteredBlogs.slice(startIndex, startIndex + 10);
+  }, [filteredBlogs, blogPage]);
+
+  // Total pages calculation
+  const totalBlogPages = useMemo(() => {
+    return Math.ceil(filteredBlogs.length / 10);
+  }, [filteredBlogs]);
+
+  // Bounds safety check: if total pages reduces (e.g. on deletion), reset page to totalBlogPages if current page is out of bounds
+  useEffect(() => {
+    if (blogPage > 1 && blogPage > totalBlogPages) {
+      setBlogPage(totalBlogPages);
+    }
+  }, [totalBlogPages, blogPage]);
 
   return (
     <div className="min-h-screen flex bg-background text-foreground transition-all duration-200">
@@ -825,16 +1160,7 @@ export default function Home() {
             <span>Keyword Research</span>
           </button>
 
-          <button
-            onClick={() => setActiveTab('planner')}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-all duration-150 ${activeTab === 'planner'
-              ? 'bg-primary/10 text-primary border-l-4 border-primary scale-95'
-              : 'text-muted-foreground hover:text-foreground hover:bg-muted'
-              }`}
-          >
-            <Calendar className="h-5 w-5" />
-            <span>Content Planner</span>
-          </button>
+
 
 
 
@@ -875,16 +1201,7 @@ export default function Home() {
             <span>Integrations</span>
           </button>
 
-          <button
-            onClick={() => setActiveTab('team')}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-all duration-150 ${activeTab === 'team'
-              ? 'bg-primary/10 text-primary border-l-4 border-primary scale-95'
-              : 'text-muted-foreground hover:text-foreground hover:bg-muted'
-              }`}
-          >
-            <Users className="h-5 w-5" />
-            <span>Team Management</span>
-          </button>
+          {/* Team Management removed */}
 
           <button
             onClick={() => setActiveTab('analytics')}
@@ -922,16 +1239,7 @@ export default function Home() {
       <div className="ml-[280px] w-[calc(100%-280px)] flex flex-col min-h-screen bg-background">
         <header className="h-[64px] sticky top-0 z-40 w-full flex justify-between items-center px-8 border-b border-border bg-card">
           <div className="flex items-center gap-4">
-            <div className="relative w-64 focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 rounded-lg transition-all">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
-              <input
-                type="text"
-                placeholder="Search blogs..."
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                className="w-full h-10 pl-10 pr-4 bg-muted/50 border border-border rounded-lg text-sm text-foreground focus:outline-none focus:border-primary focus:bg-card transition-all"
-              />
-            </div>
+            {/* Search blogs option removed */}
           </div>
 
           <div className="flex items-center gap-4">
@@ -947,18 +1255,69 @@ export default function Home() {
             </button>
 
             <div className="flex items-center gap-1 border-l border-border pl-4">
-              <button className="text-muted-foreground hover:bg-muted rounded-full p-2 relative">
-                <Bell className="h-5 w-5" />
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-destructive rounded-full"></span>
-              </button>
-              <button className="text-muted-foreground hover:bg-muted rounded-full p-2">
-                <HelpCircle className="h-5 w-5" />
-              </button>
-              <button className="ml-2 w-9 h-9 rounded-full overflow-hidden border border-border hover:ring-2 hover:ring-primary hover:ring-offset-2 transition-all">
-                <div className="w-full h-full bg-primary/20 flex items-center justify-center font-bold text-sm text-primary">
-                  {((firstName.charAt(0) + lastName.charAt(0)).toUpperCase()) || 'JD'}
-                </div>
-              </button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    aria-label="Open profile menu"
+                    className="ml-2 w-9 h-9 rounded-full overflow-hidden border border-border hover:ring-2 hover:ring-primary hover:ring-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-all data-[state=open]:ring-2 data-[state=open]:ring-primary data-[state=open]:ring-offset-2"
+                  >
+                    <div className="w-full h-full bg-primary/20 flex items-center justify-center font-bold text-sm text-primary">
+                      {((firstName.charAt(0) + lastName.charAt(0)).toUpperCase()) || 'JD'}
+                    </div>
+                  </button>
+                </DropdownMenuTrigger>
+
+                <DropdownMenuContent
+                  align="end"
+                  sideOffset={10}
+                  className="w-72 p-0 rounded-2xl border border-border bg-popover shadow-xl"
+                >
+                  {/* Profile header */}
+                  <div className="flex items-center gap-4 px-4 py-4">
+                    <div className="w-14 h-14 shrink-0 rounded-full bg-primary/15 flex items-center justify-center font-bold text-lg text-primary">
+                      {((firstName.charAt(0) + lastName.charAt(0)).toUpperCase()) || 'JD'}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-base font-bold text-foreground truncate">
+                        {firstName} {lastName}
+                      </p>
+                      <p className="text-sm text-muted-foreground truncate">{email}</p>
+                      <span className="mt-1.5 inline-flex items-center px-2.5 py-0.5 rounded-md bg-primary/10 text-primary text-xs font-semibold">
+                        Admin
+                      </span>
+                    </div>
+                  </div>
+
+                  <DropdownMenuSeparator className="mx-3 my-0" />
+
+                  {/* Menu items */}
+                  <div className="p-2">
+                    <DropdownMenuItem
+                      onSelect={() => setActiveTab('settings')}
+                      className="gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-foreground cursor-pointer focus:bg-primary/10 focus:text-primary [&_svg]:size-5 [&_svg]:text-muted-foreground focus:[&_svg]:text-primary transition-colors"
+                    >
+                      <Settings />
+                      Settings
+                    </DropdownMenuItem>
+
+                    <DropdownMenuSeparator className="my-1" />
+
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onSelect={() => {
+                        if (typeof window !== 'undefined') {
+                          localStorage.removeItem('user');
+                        }
+                        window.location.href = '/auth';
+                      }}
+                      className="gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-destructive cursor-pointer focus:bg-destructive/10 focus:text-destructive [&_svg]:size-5 [&_svg]:!text-destructive transition-colors"
+                    >
+                      <LogOut />
+                      Logout
+                    </DropdownMenuItem>
+                  </div>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
         </header>
@@ -971,33 +1330,17 @@ export default function Home() {
               <div className="relative z-10">
                 <div className="flex items-center gap-3 mb-2">
                   <h2 className="text-2xl font-bold text-foreground">Welcome Back, {firstName}</h2>
-                  <span className="px-2.5 py-1 bg-primary/10 text-primary text-xs font-semibold rounded-md border border-primary/20 flex items-center gap-1">
-                    <Star className="h-3 w-3 fill-current" /> {activePlan}
-                  </span>
                 </div>
                 <p className="text-muted-foreground text-sm">Here's what's happening with your blog content pipeline today.</p>
 
                 <div className="flex items-center gap-6 mt-6">
                   <div>
-                    <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-                      Available Credits
-                      <button
-                        onClick={handleRefillCredits}
-                        className="px-2 py-0.5 bg-primary/10 hover:bg-primary/20 text-primary text-[10px] font-bold rounded border border-primary/20 transition-all flex items-center gap-1 active:scale-95 cursor-pointer"
-                        title="Refill Credits (+50k)"
-                      >
-                        <RefreshCw className="h-2.5 w-2.5" /> Refill
-                      </button>
-                    </p>
-                    <p className="text-xl font-bold text-foreground mt-1">
-                      {mounted ? stats.available_credits.toLocaleString() : stats.available_credits.toLocaleString('en-US')} <span className="text-xs text-primary font-medium ml-1">+12k this month</span>
-                    </p>
-                  </div>
-                  <div className="w-px h-10 bg-border"></div>
-                  <div>
                     <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Total Blogs Live</p>
                     <p className="text-xl font-bold text-foreground mt-1">
-                      {stats.blogs_generated} <span className="text-xs text-primary font-medium ml-1">+{blogs.length - 3} this session</span>
+                      {blogs.length} <span className="text-xs text-primary font-medium ml-1">+{blogs.filter(b => {
+                        const todayStr = new Date().toISOString().split('T')[0];
+                        return b.createdAt === todayStr;
+                      }).length} today</span>
                     </p>
                   </div>
                 </div>
@@ -1017,8 +1360,8 @@ export default function Home() {
               </div>
             </section>
 
-            <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
-              {/* Card 1: Blogs Generated */}
+            <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Card 1: Total Blogs Live */}
               <div
                 onClick={() => setSelectedDashboardMetric('blogs')}
                 className={`bg-card rounded-xl border p-5 card-elevation-2 flex flex-col justify-between h-[120px] transition-all duration-200 cursor-pointer hover:shadow-md hover:scale-[1.02] active:scale-95 ${selectedDashboardMetric === 'blogs'
@@ -1028,21 +1371,21 @@ export default function Home() {
               >
                 <div className="flex justify-between items-start">
                   <div>
-                    <p className="text-xs font-semibold text-muted-foreground uppercase">Blogs Generated</p>
+                    <p className="text-xs font-semibold text-muted-foreground uppercase">Total Blogs Live</p>
                     <h3 className="text-2xl font-bold mt-1">{blogs.length}</h3>
                   </div>
                   <div className="flex items-center gap-1 bg-primary/10 text-primary px-2 py-0.5 rounded text-xs font-semibold">
-                    <TrendingUp className="h-3 w-3" /> +18%
+                    Live
                   </div>
                 </div>
                 <div className="h-8 mt-2">
                   <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 100 30">
-                    <path className="text-primary fill-none dash-anim" d="M0,25 Q10,20 20,25 T40,15 T60,20 T80,5 T100,10" stroke="currentColor" strokeLinecap="round" strokeWidth="2"></path>
+                    <path className="text-primary fill-none" d={miniBlogsPath} stroke="currentColor" strokeLinecap="round" strokeWidth="2"></path>
                   </svg>
                 </div>
               </div>
 
-              {/* Card 2: Avg SEO Score */}
+              {/* Card 2: Average SEO Score */}
               <div
                 onClick={() => setSelectedDashboardMetric('seo')}
                 className={`bg-card rounded-xl border p-5 card-elevation-2 flex flex-col justify-between h-[120px] transition-all duration-200 cursor-pointer hover:shadow-md hover:scale-[1.02] active:scale-95 ${selectedDashboardMetric === 'seo'
@@ -1052,141 +1395,157 @@ export default function Home() {
               >
                 <div className="flex justify-between items-start">
                   <div>
-                    <p className="text-xs font-semibold text-muted-foreground uppercase">Avg SEO Score</p>
+                    <p className="text-xs font-semibold text-muted-foreground uppercase">Average SEO optimization score</p>
                     <h3 className="text-2xl font-bold mt-1">
-                      {stats.avg_seo_score}
+                      {avgSeoScore}
                       <span className="text-sm font-medium text-muted-foreground">/100</span>
                     </h3>
                   </div>
                   <div className="flex items-center gap-1 bg-primary/10 text-primary px-2 py-0.5 rounded text-xs font-semibold">
-                    <TrendingUp className="h-3 w-3" /> +6%
+                    Optimized
                   </div>
                 </div>
                 <div className="h-8 mt-2">
                   <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 100 30">
-                    <path className="text-secondary fill-none dash-anim" d="M0,20 L20,18 L40,15 L60,10 L80,8 L100,5" stroke="currentColor" strokeLinecap="round" strokeWidth="2"></path>
+                    <path className="text-secondary fill-none" d={miniSeoPath} stroke="currentColor" strokeLinecap="round" strokeWidth="2"></path>
                   </svg>
-                </div>
-              </div>
-
-              {/* Card 3: Organic Traffic */}
-              <div
-                onClick={() => setSelectedDashboardMetric('traffic')}
-                className={`bg-card rounded-xl border p-5 card-elevation-2 flex flex-col justify-between h-[120px] transition-all duration-200 cursor-pointer hover:shadow-md hover:scale-[1.02] active:scale-95 ${selectedDashboardMetric === 'traffic'
-                  ? 'border-primary ring-2 ring-primary/20 shadow-[0_0_15px_rgba(147,51,234,0.15)] bg-gradient-to-br from-card to-primary/5'
-                  : 'border-border hover:border-border-hover'
-                  }`}
-              >
-                <div className="flex justify-between items-start">
-                  <div>
-                    <p className="text-xs font-semibold text-muted-foreground uppercase">Organic Traffic</p>
-                    <h3 className="text-2xl font-bold mt-1">{stats.organic_traffic}</h3>
-                  </div>
-                  <div className="flex items-center gap-1 bg-primary/10 text-primary px-2 py-0.5 rounded text-xs font-semibold">
-                    <TrendingUp className="h-3 w-3" /> +24%
-                  </div>
-                </div>
-                <div className="h-8 mt-2">
-                  <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 100 30">
-                    <path className="text-primary fill-none dash-anim" d="M0,28 C20,28 30,15 50,20 S80,5 100,2" stroke="currentColor" strokeLinecap="round" strokeWidth="2"></path>
-                  </svg>
-                </div>
-              </div>
-
-              {/* Card 4: AI Spend */}
-              <div
-                onClick={() => setSelectedDashboardMetric('spend')}
-                className={`bg-card rounded-xl border p-5 card-elevation-2 flex flex-col justify-between h-[120px] transition-all duration-200 cursor-pointer hover:shadow-md hover:scale-[1.02] active:scale-95 ${selectedDashboardMetric === 'spend'
-                  ? 'border-primary ring-2 ring-primary/20 shadow-[0_0_15px_rgba(147,51,234,0.15)] bg-gradient-to-br from-card to-primary/5'
-                  : 'border-border hover:border-border-hover'
-                  }`}
-              >
-                <div className="flex justify-between items-start">
-                  <div>
-                    <p className="text-xs font-semibold text-muted-foreground uppercase">AI Spend (Tokens)</p>
-                    <h3 className="text-2xl font-bold mt-1">${stats.ai_spend}</h3>
-                  </div>
-                  <div className="flex items-center gap-1 bg-muted text-muted-foreground px-2 py-0.5 rounded text-xs font-semibold">
-                    <TrendingDown className="h-3 w-3" /> -12%
-                  </div>
-                </div>
-                <div className="h-8 mt-2 flex items-end gap-1">
-                  <div className="w-full bg-primary/20 h-[60%] rounded-t-sm"></div>
-                  <div className="w-full bg-primary/45 h-[80%] rounded-t-sm"></div>
-                  <div className="w-full bg-primary/60 h-[40%] rounded-t-sm"></div>
-                  <div className="w-full bg-primary/80 h-[90%] rounded-t-sm"></div>
-                  <div className="w-full bg-primary h-[50%] rounded-t-sm"></div>
-                  <div className="w-full bg-secondary h-[30%] rounded-t-sm"></div>
                 </div>
               </div>
             </section>
 
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-8 bg-card rounded-xl border border-border card-elevation-2 p-6 flex flex-col justify-between">
+              <div className="lg:col-span-6 bg-card rounded-xl border border-border card-elevation-2 p-6 flex flex-col h-[420px]">
                 <div className="flex justify-between items-center border-b border-border pb-4 mb-4">
                   <div>
-                    <h3 className="text-base font-semibold text-foreground">{chartDatasets[selectedDashboardMetric].title}</h3>
-                    <p className="text-xs text-muted-foreground">{chartDatasets[selectedDashboardMetric].subtitle}</p>
+                    <h3 className="text-base font-semibold text-foreground">{chartData.title}</h3>
+                    <p className="text-xs text-muted-foreground">{chartData.subtitle}</p>
                   </div>
                   <div className="flex bg-muted p-1 rounded-lg border border-border/50">
-                    <button className="px-3 py-1 text-xs font-medium rounded-md text-muted-foreground hover:text-foreground">7d</button>
-                    <button className="px-3 py-1 text-xs font-semibold rounded-md bg-card text-foreground shadow-sm border border-border/30">30d</button>
-                    <button className="px-3 py-1 text-xs font-medium rounded-md text-muted-foreground hover:text-foreground">90d</button>
+                    <button
+                      onClick={() => setGraphTimeRange('1d')}
+                      className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${graphTimeRange === '1d' ? 'bg-card text-foreground shadow-sm border border-border/30 font-semibold' : 'text-muted-foreground hover:text-foreground'}`}
+                    >
+                      1d
+                    </button>
+                    <button
+                      onClick={() => setGraphTimeRange('7d')}
+                      className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${graphTimeRange === '7d' ? 'bg-card text-foreground shadow-sm border border-border/30 font-semibold' : 'text-muted-foreground hover:text-foreground'}`}
+                    >
+                      7d
+                    </button>
+                    <button
+                      onClick={() => setGraphTimeRange('30d')}
+                      className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${graphTimeRange === '30d' ? 'bg-card text-foreground shadow-sm border border-border/30 font-semibold' : 'text-muted-foreground hover:text-foreground'}`}
+                    >
+                      30d
+                    </button>
+                    <button
+                      onClick={() => setGraphTimeRange('90d')}
+                      className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${graphTimeRange === '90d' ? 'bg-card text-foreground shadow-sm border border-border/30 font-semibold' : 'text-muted-foreground hover:text-foreground'}`}
+                    >
+                      90d
+                    </button>
                   </div>
                 </div>
 
-                <div className="relative h-[240px] w-full flex flex-col justify-end">
-                  <div className="absolute inset-0 flex flex-col justify-between">
-                    <div className="border-t border-border/40 w-full h-0"></div>
-                    <div className="border-t border-border/40 w-full h-0"></div>
-                    <div className="border-t border-border/40 w-full h-0"></div>
-                    <div className="border-t border-border/40 w-full h-0"></div>
-                    <div className="border-t border-border/40 w-full h-0"></div>
+                <div className="flex-1 flex flex-col min-h-0">
+                  {/* Graph Area */}
+                  <div className="relative flex-1 min-h-0 w-[calc(100%-48px)] ml-12">
+                    {/* Y-axis Grid Lines */}
+                    <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
+                      {[100, 75, 50, 25, 0].map((percent, idx) => {
+                        const val = Math.round(chartData.minVal + (chartData.maxVal - chartData.minVal) * (percent / 100));
+                        return (
+                          <div key={idx} className="relative flex items-center w-full h-0">
+                            <span className="absolute -left-12 text-[10px] font-bold text-muted-foreground w-10 text-right pr-2">
+                              {val}
+                            </span>
+                            <div className="border-t border-border/40 w-full"></div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* SVG Line Graph */}
+                    <svg className="absolute inset-0 h-full w-full" preserveAspectRatio="none" viewBox="0 0 100 100">
+                      <defs>
+                        <linearGradient id="chart-grad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={chartData.stroke} stopOpacity="0.4" />
+                          <stop offset="100%" stopColor={chartData.stroke} stopOpacity="0.0" />
+                        </linearGradient>
+                      </defs>
+                      {chartData.areaPath && (
+                        <path className="opacity-40 transition-all duration-500" d={chartData.areaPath} fill="url(#chart-grad)"></path>
+                      )}
+                      {chartData.path && (
+                        <path className="fill-none transition-all duration-500" style={{ color: chartData.stroke }} d={chartData.path} stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"></path>
+                      )}
+                    </svg>
                   </div>
 
-                  <svg className="absolute inset-0 h-[220px] w-full" preserveAspectRatio="none" viewBox="0 0 100 100">
-                    <defs>
-                      <linearGradient id="chart-grad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor={chartDatasets[selectedDashboardMetric].stroke} stopOpacity="0.4" />
-                        <stop offset="100%" stopColor={chartDatasets[selectedDashboardMetric].stroke} stopOpacity="0.0" />
-                      </linearGradient>
-                    </defs>
-                    <path className="opacity-40 transition-all duration-500" d={chartDatasets[selectedDashboardMetric].areaPath} fill="url(#chart-grad)"></path>
-                    <path className="fill-none dash-anim transition-all duration-500" style={{ color: chartDatasets[selectedDashboardMetric].stroke }} d={chartDatasets[selectedDashboardMetric].path} stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"></path>
-                  </svg>
-
-                  <div className="flex justify-between w-full mt-4 text-xs font-semibold text-muted-foreground px-2">
-                    {chartDatasets[selectedDashboardMetric].labels.map((lbl, idx) => (
+                  {/* X-axis Labels */}
+                  <div className="flex justify-between w-[calc(100%-48px)] ml-12 mt-4 text-xs font-semibold text-muted-foreground px-2">
+                    {chartData.labels.map((lbl, idx) => (
                       <span key={idx}>{lbl}</span>
                     ))}
                   </div>
                 </div>
               </div>
 
-              <div className="lg:col-span-4 bg-card rounded-xl border border-border card-elevation-2 p-6 flex flex-col h-full">
-                <div className="border-b border-border pb-4 mb-4">
+              <div className="lg:col-span-6 bg-card rounded-xl border border-border card-elevation-2 p-6 flex flex-col h-[420px]">
+                <div className="flex justify-between items-center border-b border-border pb-4 mb-4">
                   <h3 className="text-base font-semibold text-foreground">Recent Activity</h3>
+                  <div className="flex bg-muted p-0.5 rounded-lg border border-border/50 select-none">
+                    <button
+                      onClick={() => setActivityFilter('1D')}
+                      className={`px-2 py-0.5 text-[10px] font-semibold rounded-md transition-all ${activityFilter === '1D' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                    >
+                      1D
+                    </button>
+                    <button
+                      onClick={() => setActivityFilter('7D')}
+                      className={`px-2 py-0.5 text-[10px] font-semibold rounded-md transition-all ${activityFilter === '7D' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                    >
+                      7D
+                    </button>
+                    <button
+                      onClick={() => setActivityFilter('30D')}
+                      className={`px-2 py-0.5 text-[10px] font-semibold rounded-md transition-all ${activityFilter === '30D' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                    >
+                      30D
+                    </button>
+                    <button
+                      onClick={() => setActivityFilter('ALL')}
+                      className={`px-2 py-0.5 text-[10px] font-semibold rounded-md transition-all ${activityFilter === 'ALL' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                    >
+                      All
+                    </button>
+                  </div>
                 </div>
                 <div className="flex-1 overflow-y-auto relative min-h-[200px]">
                   <div className="absolute left-[11px] top-2 bottom-2 w-px bg-border"></div>
                   <ul className="space-y-6 relative z-10">
-                    {stats.recent_activity.map((act: any) => (
-                      <li key={act.id} className="flex gap-4 relative">
-                        <div className="w-6 h-6 rounded-full bg-primary/20 flex items-center justify-center shrink-0 border-2 border-card mt-0.5">
-                          {act.type === 'generate' ? (
-                            <Edit className="h-3 w-3 text-primary" />
-                          ) : act.type === 'compliance' ? (
-                            <CheckCircle2 className="h-3 w-3 text-primary" />
-                          ) : (
-                            <Layers className="h-3 w-3 text-primary" />
-                          )}
-                        </div>
-                        <div>
-                          <p className="text-xs font-semibold text-foreground">{act.text}</p>
-                          <p className="text-[10px] text-muted-foreground mt-0.5">{act.time}</p>
-                        </div>
-                      </li>
-                    ))}
+                    {filteredActivity.length > 0 ? (
+                      filteredActivity.map((act: any) => (
+                        <li key={act.id} className="flex gap-4 relative">
+                          <div className="w-6 h-6 rounded-full bg-primary/20 flex items-center justify-center shrink-0 border-2 border-card mt-0.5">
+                            {act.type === 'generate' ? (
+                              <Edit className="h-3 w-3 text-primary" />
+                            ) : act.type === 'compliance' ? (
+                              <CheckCircle2 className="h-3 w-3 text-primary" />
+                            ) : (
+                              <Layers className="h-3 w-3 text-primary" />
+                            )}
+                          </div>
+                          <div>
+                            <p className="text-xs font-semibold text-foreground">{act.text}</p>
+                            <p className="text-[10px] text-muted-foreground mt-0.5">{act.time}</p>
+                          </div>
+                        </li>
+                      ))
+                    ) : (
+                      <p className="text-xs text-muted-foreground text-center py-8">No activities in this range.</p>
+                    )}
                   </ul>
                 </div>
               </div>
@@ -1457,22 +1816,34 @@ export default function Home() {
                 <div className="bg-card rounded-xl border border-border p-5 shadow-sm">
                   <h3 className="text-xs font-bold text-foreground mb-4 uppercase tracking-wider">SEO Suggestions</h3>
                   <div className="space-y-3">
-                    <div className="flex items-start gap-2">
-                      <CheckCircle2 className={`h-4 w-4 mt-0.5 shrink-0 ${finalBlog ? 'text-green-600 fill-current' : 'text-muted-foreground/35'}`} />
-                      <span className="text-xs text-muted-foreground">Include primary keyword in introduction</span>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <CheckCircle2 className={`h-4 w-4 mt-0.5 shrink-0 ${finalBlog ? 'text-green-600 fill-current' : 'text-muted-foreground/35'}`} />
-                      <span className="text-xs text-muted-foreground">Add internal links</span>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <AlertTriangle className={`h-4 w-4 mt-0.5 shrink-0 ${finalBlog ? 'text-amber-500' : 'text-muted-foreground/35'}`} />
-                      <span className="text-xs text-muted-foreground">Add image alt text for SEO indexing</span>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <Info className={`h-4 w-4 mt-0.5 shrink-0 ${finalBlog ? 'text-primary' : 'text-muted-foreground/35'}`} />
-                      <span className="text-xs text-muted-foreground">Improve readability with active verbs</span>
-                    </div>
+                    {!finalBlog ? (
+                      <div className="text-xs text-muted-foreground flex items-center gap-2">
+                        <Info className="h-4 w-4 text-muted-foreground/45 shrink-0" />
+                        <span>Generate a draft to retrieve SEO suggestions.</span>
+                      </div>
+                    ) : (
+                      <>
+                        {metadata?.seo?.recommendations && metadata.seo.recommendations.map((rec: string, idx: number) => {
+                          const isSuccess = rec.toLowerCase().includes("looks good");
+                          return (
+                            <div key={idx} className="flex items-start gap-2">
+                              {isSuccess ? (
+                                <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-green-600 fill-current" />
+                              ) : (
+                                <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-amber-500" />
+                              )}
+                              <span className="text-xs text-muted-foreground">{rec}</span>
+                            </div>
+                          );
+                        })}
+                        {(!metadata?.seo?.recommendations || metadata.seo.recommendations.length === 0) && (
+                          <div className="flex items-start gap-2">
+                            <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-green-600 fill-current" />
+                            <span className="text-xs text-muted-foreground">SEO structure looks good. Review manually before publishing.</span>
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1577,13 +1948,7 @@ export default function Home() {
                       key={idx}
                       onClick={() => {
                         setKeywordQuery(kw.keyword);
-                        setKeywordResults([
-                          { keyword: kw.keyword, volume: kw.volume, kd: kw.kd },
-                          { keyword: `${kw.keyword} templates`, volume: "1.2K", kd: Math.max(10, kw.kd - 15) },
-                          { keyword: `how to write ${kw.keyword}`, volume: "800", kd: Math.max(10, kw.kd - 20) },
-                          { keyword: `best ${kw.keyword} guides`, volume: "450", kd: Math.max(10, kw.kd - 5) },
-                          { keyword: `${kw.keyword} checklist`, volume: "300", kd: Math.max(10, kw.kd - 10) }
-                        ]);
+                        searchKeywords(kw.keyword);
                       }}
                       className="bg-card border border-border hover:border-primary/50 hover:bg-primary/5 rounded-xl p-4 transition-all cursor-pointer flex justify-between items-center group card-elevation-1"
                     >
@@ -1603,85 +1968,71 @@ export default function Home() {
           </main>
         )}
 
-        {/* --- MODULE 5: CONTENT PLANNER --- */}
-        {activeTab === 'planner' && (
-          <main className="flex-1 p-8 space-y-6 max-w-[1200px] mx-auto w-full">
-            <h2 className="text-2xl font-bold text-foreground">Content Planner</h2>
-            <p className="text-sm text-muted-foreground">Manage your editorial publishing calendar.</p>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-6">
-              {/* Event Planner Calendar list */}
-              <div className="lg:col-span-2 bg-card border border-border rounded-xl p-6 shadow-sm card-elevation-2">
-                <h3 className="font-bold text-base mb-4 flex items-center gap-2">
-                  <CalendarDays className="h-5 w-5 text-primary" /> Scheduled Publications
-                </h3>
-                <div className="space-y-4">
-                  {plannerEvents.map(evt => (
-                    <div key={evt.id} className="flex justify-between items-center p-4 rounded-lg bg-muted/30 border border-border">
-                      <div>
-                        <p className="font-semibold text-foreground">{evt.title}</p>
-                        <div className="flex gap-4 mt-1 text-xs text-muted-foreground font-medium">
-                          <span>Date: {evt.date}</span>
-                          <span>Time: {evt.time}</span>
-                        </div>
-                      </div>
-                      <span className={`px-2 py-0.5 rounded text-xs font-bold ${evt.type === 'publish' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'
-                        }`}>
-                        {evt.type}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Schedule New form */}
-              <div className="bg-card border border-border rounded-xl p-6 shadow-sm card-elevation-2 h-fit">
-                <h3 className="font-bold text-base mb-4">Schedule Draft</h3>
-                <form onSubmit={handleAddPlannerEvent} className="space-y-4">
-                  <div>
-                    <label className="text-xs font-bold text-muted-foreground uppercase">Blog Title</label>
-                    <input
-                      type="text"
-                      required
-                      value={newEventTitle}
-                      onChange={e => setNewEventTitle(e.target.value)}
-                      placeholder="e.g. Cyber Crime IT Act Guide"
-                      className="w-full mt-1.5 h-10 px-3 bg-muted border border-border rounded-lg text-sm text-foreground focus:outline-none focus:border-primary focus:bg-card"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-muted-foreground uppercase">Publish Date</label>
-                    <input
-                      type="date"
-                      required
-                      value={newEventDate}
-                      onChange={e => setNewEventDate(e.target.value)}
-                      className="w-full mt-1.5 h-10 px-3 bg-muted border border-border rounded-lg text-sm text-foreground focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <button
-                      type="submit"
-                      className="w-full h-10 bg-primary text-primary-foreground font-bold text-sm rounded-lg hover:bg-primary/95 transition-colors"
-                    >
-                      Add to Calendar
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          </main>
-        )}
+        {/* Content Planner removed */}
 
 
 
-        {/* --- MODULE 7: SAVED BLOGS DATABASE --- */}
         {activeTab === 'blogs' && (
-          <main className="flex-1 p-8 space-y-6 max-w-[1440px] mx-auto w-full">
+          <main className="flex-1 p-8 space-y-6 max-w-[1440px] mx-auto w-full animate-in fade-in duration-200">
             <h2 className="text-2xl font-bold text-foreground">Blogs Database</h2>
             <p className="text-sm text-muted-foreground">Manage and view all your saved blog drafts.</p>
 
-            <div className="bg-card border border-border rounded-xl card-elevation-2 overflow-hidden mt-6">
+            {/* Date-wise filter controls */}
+            <div className="flex flex-wrap items-center justify-between gap-4 bg-card border border-border rounded-xl p-4 card-elevation-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider mr-2">Filter by Date:</span>
+                {[
+                  { value: 'all', label: 'All Time' },
+                  { value: 'today', label: 'Today' },
+                  { value: 'yesterday', label: 'Yesterday' },
+                  { value: '7d', label: 'Last 7 Days' },
+                  { value: '30d', label: 'Last 30 Days' },
+                  { value: 'custom', label: 'Custom Range' },
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    onClick={() => setBlogDateFilter(opt.value as any)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 ${blogDateFilter === opt.value
+                        ? 'bg-primary text-primary-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                      }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {blogDateFilter === 'custom' && (
+                <div className="flex items-center gap-2 transition-all duration-200 animate-in fade-in slide-in-from-top-2">
+                  <input
+                    type="date"
+                    value={blogStartDate}
+                    onChange={(e) => setBlogStartDate(e.target.value)}
+                    className="h-8 px-2 bg-muted border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-primary"
+                  />
+                  <span className="text-xs text-muted-foreground">to</span>
+                  <input
+                    type="date"
+                    value={blogEndDate}
+                    onChange={(e) => setBlogEndDate(e.target.value)}
+                    className="h-8 px-2 bg-muted border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-primary"
+                  />
+                  {(blogStartDate || blogEndDate) && (
+                    <button
+                      onClick={() => {
+                        setBlogStartDate('');
+                        setBlogEndDate('');
+                      }}
+                      className="text-xs text-primary hover:underline font-semibold"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-card border border-border rounded-xl card-elevation-2 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
@@ -1695,43 +2046,100 @@ export default function Home() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/50 text-sm">
-                    {filteredBlogs.map(blog => (
-                      <tr key={blog.id} className="hover:bg-muted/10 group">
-                        <td className="px-6 py-4 font-semibold text-foreground truncate max-w-[320px]">{blog.title}</td>
-                        <td className="px-6 py-4">
-                          <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-primary/10 text-primary text-xs font-bold border border-primary/20">
-                            {blog.seoScore}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-xs text-muted-foreground">{blog.wordCount}</td>
-                        <td className="px-6 py-4">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
-                            {blog.status}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-xs text-muted-foreground">{blog.createdAt}</td>
-                        <td className="px-6 py-4 text-right">
-                          <div className="flex justify-end gap-2">
-                            <button
-                              onClick={() => handleViewBlog(blog)}
-                              className="p-1.5 text-muted-foreground hover:text-primary transition-colors"
-                              title="View Article"
-                            >
-                              <Eye className="h-4 w-4" />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteBlog(blog.id)}
-                              className="p-1.5 text-muted-foreground hover:text-destructive transition-colors"
-                              title="Delete Article"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
+                    {paginatedBlogs.length > 0 ? (
+                      paginatedBlogs.map(blog => (
+                        <tr key={blog.id} className="hover:bg-muted/10 group">
+                          <td className="px-6 py-4 font-semibold text-foreground truncate max-w-[320px]">{blog.title}</td>
+                          <td className="px-6 py-4">
+                            <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-primary/10 text-primary text-xs font-bold border border-primary/20">
+                              {blog.seoScore}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-xs text-muted-foreground">{blog.wordCount}</td>
+                          <td className="px-6 py-4">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${blog.status === 'Published'
+                                ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                                : blog.status === 'Scheduled'
+                                  ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
+                                  : 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
+                              }`}>
+                              {blog.status}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-xs text-muted-foreground">{blog.createdAt}</td>
+                          <td className="px-6 py-4 text-right">
+                            <div className="flex justify-end gap-2">
+                              <button
+                                onClick={() => handleViewBlog(blog)}
+                                className="p-1.5 text-muted-foreground hover:text-primary transition-colors"
+                                title="View Article"
+                              >
+                                <Eye className="h-4 w-4" />
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setEditingBlog(blog);
+                                  setEditingBlogTitle(blog.title);
+                                  setEditingBlogContent(blog.content || '');
+                                  setEditingBlogStatus(blog.status);
+                                }}
+                                className="p-1.5 text-muted-foreground hover:text-primary transition-colors"
+                                title="Edit Article"
+                              >
+                                <Edit className="h-4 w-4" />
+                              </button>
+                              <button
+                                onClick={() => handleDeleteBlog(blog.id)}
+                                className="p-1.5 text-muted-foreground hover:text-destructive transition-colors"
+                                title="Delete Article"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={6} className="px-6 py-8 text-center text-muted-foreground font-medium">
+                          No blogs found matching the selected filters.
                         </td>
                       </tr>
-                    ))}
+                    )}
                   </tbody>
                 </table>
+              </div>
+
+              {/* Pagination footer controls */}
+              <div className="flex items-center justify-between border-t border-border px-6 py-4 bg-muted/10">
+                <span className="text-xs text-muted-foreground font-medium">
+                  {filteredBlogs.length > 0 ? (
+                    `Showing ${Math.min(filteredBlogs.length, (blogPage - 1) * 10 + 1)} to ${Math.min(
+                      filteredBlogs.length,
+                      blogPage * 10
+                    )} of ${filteredBlogs.length} blogs`
+                  ) : (
+                    'No blogs found'
+                  )}
+                </span>
+                {totalBlogPages > 1 && (
+                  <div className="flex gap-2">
+                    <button
+                      disabled={blogPage === 1}
+                      onClick={() => setBlogPage(prev => Math.max(1, prev - 1))}
+                      className="px-3 py-1.5 border border-border hover:bg-muted text-foreground disabled:opacity-50 disabled:pointer-events-none rounded-lg text-xs font-semibold transition-all"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      disabled={blogPage === totalBlogPages}
+                      onClick={() => setBlogPage(prev => Math.min(totalBlogPages, prev + 1))}
+                      className="px-3 py-1.5 border border-border hover:bg-muted text-foreground disabled:opacity-50 disabled:pointer-events-none rounded-lg text-xs font-semibold transition-all"
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1754,14 +2162,124 @@ export default function Home() {
                     <button
                       onClick={() => {
                         navigator.clipboard.writeText(viewingBlogContent);
-                        alert('Copied to clipboard');
+                        toast.success('Copied to clipboard');
                       }}
-                      className="px-4 py-2 bg-primary text-primary-foreground rounded-md text-xs font-bold"
+                      className="px-4 py-2 bg-primary text-primary-foreground rounded-md text-xs font-bold hover:bg-primary/95 transition-colors"
                     >
                       Copy Draft
                     </button>
-                    <button onClick={() => setViewingBlog(null)} className="px-4 py-2 border border-border rounded-md text-xs font-bold text-foreground">
+                    <button onClick={() => setViewingBlog(null)} className="px-4 py-2 border border-border rounded-md text-xs font-bold text-foreground hover:bg-muted transition-colors">
                       Close
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Overlay Edit Blog Modal */}
+            {editingBlog && (
+              <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+                <div className="bg-card border border-border rounded-2xl p-8 max-w-5xl w-full max-h-[90vh] overflow-y-auto shadow-2xl flex flex-col justify-between animate-in fade-in zoom-in-95 duration-200">
+                  <div className="flex flex-col gap-6">
+                    <div className="flex justify-between items-center border-b border-border pb-4">
+                      <div>
+                        <h3 className="text-xl font-bold text-foreground">Edit Blog Post</h3>
+                        <p className="text-xs text-muted-foreground mt-1">Modify your draft and update changes instantly in the database.</p>
+                      </div>
+                      <button
+                        onClick={() => setEditingBlog(null)}
+                        className="text-muted-foreground hover:text-foreground text-sm font-semibold p-1"
+                        disabled={isSavingEdit}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                      {/* Left Sidebar: Metadata settings */}
+                      <div className="space-y-4">
+                        <div>
+                          <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Blog Title</label>
+                          <input
+                            type="text"
+                            value={editingBlogTitle}
+                            onChange={(e) => setEditingBlogTitle(e.target.value)}
+                            className="w-full mt-1.5 h-10 px-3 bg-muted border border-border rounded-lg text-sm text-foreground focus:outline-none focus:border-primary focus:bg-card transition-colors"
+                            placeholder="e.g. 10 Micro-SaaS Ideas"
+                            disabled={isSavingEdit}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Publication Status</label>
+                          <select
+                            value={editingBlogStatus}
+                            onChange={(e) => setEditingBlogStatus(e.target.value as any)}
+                            className="w-full mt-1.5 h-10 px-3 bg-muted border border-border rounded-lg text-sm text-foreground focus:outline-none focus:border-primary focus:bg-card transition-colors"
+                            disabled={isSavingEdit}
+                          >
+                            <option value="Draft">Draft</option>
+                            <option value="Published">Published</option>
+                            <option value="Scheduled">Scheduled</option>
+                          </select>
+                        </div>
+
+                        <div className="bg-muted/30 border border-border rounded-xl p-4 space-y-2">
+                          <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Stats Overview</p>
+                          <div className="grid grid-cols-2 gap-2 mt-2">
+                            <div className="bg-card/50 rounded-lg p-2.5 border border-border/30">
+                              <p className="text-[10px] font-bold text-muted-foreground uppercase">Word Count</p>
+                              <p className="text-lg font-bold text-foreground mt-1">{countWords(editingBlogContent)}</p>
+                            </div>
+                            <div className="bg-card/50 rounded-lg p-2.5 border border-border/30">
+                              <p className="text-[10px] font-bold text-muted-foreground uppercase">SEO Score</p>
+                              <p className="text-lg font-bold text-primary mt-1">{editingBlog.seoScore}/100</p>
+                            </div>
+                          </div>
+                          <div className="pt-2 text-xs text-muted-foreground">
+                            <span className="font-semibold text-foreground">Topic:</span> {editingBlog.topic}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            <span className="font-semibold text-foreground">Created:</span> {editingBlog.createdAt}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Right Editor: Content markup text area */}
+                      <div className="lg:col-span-2 flex flex-col gap-1.5">
+                        <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Markdown Content</label>
+                        <textarea
+                          value={editingBlogContent}
+                          onChange={(e) => setEditingBlogContent(e.target.value)}
+                          className="w-full flex-1 h-[45vh] mt-1.5 p-4 bg-muted/50 border border-border rounded-xl text-sm font-mono text-foreground focus:outline-none focus:border-primary focus:bg-card transition-colors resize-none leading-relaxed"
+                          placeholder="Write blog markdown content here..."
+                          disabled={isSavingEdit}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-border">
+                    <button
+                      onClick={() => setEditingBlog(null)}
+                      className="px-5 py-2.5 border border-border rounded-lg text-xs font-bold text-foreground hover:bg-muted transition-colors"
+                      disabled={isSavingEdit}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      onClick={handleSaveEdit}
+                      disabled={isSavingEdit || !editingBlogTitle.trim()}
+                      className="px-5 py-2.5 bg-primary text-primary-foreground rounded-lg text-xs font-bold hover:bg-primary/95 transition-all flex items-center gap-2"
+                    >
+                      {isSavingEdit ? (
+                        <>
+                          <Loader2 className="h-4.5 w-4.5 animate-spin" />
+                          Saving...
+                        </>
+                      ) : (
+                        'Save Changes'
+                      )}
                     </button>
                   </div>
                 </div>
@@ -1829,10 +2347,10 @@ export default function Home() {
               </div>
               <div className="md:col-span-4 flex justify-center">
                 <div className="relative w-full max-w-[240px] aspect-square rounded-3xl overflow-hidden bg-gradient-to-br from-primary/5 via-primary/10 to-transparent p-4 flex items-center justify-center border border-border/10">
-                  <img 
-                    className="w-full h-full object-contain drop-shadow-lg" 
-                    src="https://lh3.googleusercontent.com/aida-public/AB6AXuCAexlaSy2hRLh5awASyyVqxttNo9e3knjuIWuHgMllUjnjNSoYpgUqoMzMhUNj-6XjMuws7Vjo9MdYEKU01uhVpVlMIab9a_G9qlHt6uE17zkh-KA54k0yBkVTSoOL7hvhfKtYctEBiQHj33rcy_JJACalGsyx7CyApVvqSam75Ym57UktdtBcV6e3aEHZch6VtUHmOUdi5risX8ICK6H2E4hrwmmdwppvYO8q3ePtwzXYT4F6y1hKBhunfVfVAkwHS0biqAyYkKE" 
-                    alt="Integrations illustration" 
+                  <img
+                    className="w-full h-full object-contain drop-shadow-lg"
+                    src="https://lh3.googleusercontent.com/aida-public/AB6AXuCAexlaSy2hRLh5awASyyVqxttNo9e3knjuIWuHgMllUjnjNSoYpgUqoMzMhUNj-6XjMuws7Vjo9MdYEKU01uhVpVlMIab9a_G9qlHt6uE17zkh-KA54k0yBkVTSoOL7hvhfKtYctEBiQHj33rcy_JJACalGsyx7CyApVvqSam75Ym57UktdtBcV6e3aEHZch6VtUHmOUdi5risX8ICK6H2E4hrwmmdwppvYO8q3ePtwzXYT4F6y1hKBhunfVfVAkwHS0biqAyYkKE"
+                    alt="Integrations illustration"
                   />
                 </div>
               </div>
@@ -1928,15 +2446,15 @@ export default function Home() {
                     </div>
                   )}
                   <div className="w-16 h-16 rounded-2xl bg-[#21759b]/10 flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
-                    <img 
-                      className="w-10 h-10 object-contain" 
-                      src="https://lh3.googleusercontent.com/aida-public/AB6AXuCR96pXfeHTYLpP8yjUeDCnKfaAmqVTUXFX8hXrAyIN2sscpfkfv4pQCxc1L653BajY-W8YlvfGV6gA_rBEzQH0xSCZJkbeb19TgYdksGpqHxEiiucvHUWI-QckdSd7rtzZCKwtJyyCHXSXYc4zq9JwXp4Js3JztaOTvW6m_wEdlQM7I1eufcuICy_vT09X5BEdyJ-_sKdFXz7cehxYOkXrKzNAI73lcWGR2tRdo2ekb9TAFnVkczwx2yvPTdGFTNWKbaXYs-dwDCQ" 
-                      alt="WordPress logo" 
+                    <img
+                      className="w-10 h-10 object-contain"
+                      src="https://lh3.googleusercontent.com/aida-public/AB6AXuCR96pXfeHTYLpP8yjUeDCnKfaAmqVTUXFX8hXrAyIN2sscpfkfv4pQCxc1L653BajY-W8YlvfGV6gA_rBEzQH0xSCZJkbeb19TgYdksGpqHxEiiucvHUWI-QckdSd7rtzZCKwtJyyCHXSXYc4zq9JwXp4Js3JztaOTvW6m_wEdlQM7I1eufcuICy_vT09X5BEdyJ-_sKdFXz7cehxYOkXrKzNAI73lcWGR2tRdo2ekb9TAFnVkczwx2yvPTdGFTNWKbaXYs-dwDCQ"
+                      alt="WordPress logo"
                     />
                   </div>
                   <h4 className="text-lg font-bold mb-1">WordPress</h4>
                   <p className="text-xs text-muted-foreground mb-4 h-10 overflow-hidden leading-relaxed">Publish posts directly to your WordPress websites.</p>
-                  
+
                   <div className="w-full mb-6 text-left space-y-2.5">
                     <div className={`flex justify-between items-center px-3 py-1.5 rounded-lg border ${wpConnected ? 'bg-green-500/10 border-green-500/20 text-green-700 font-bold' : 'bg-muted border-border text-muted-foreground font-bold'}`}>
                       <span className="text-xs">{wpConnected ? 'Connected' : 'Disconnected'}</span>
@@ -1963,7 +2481,7 @@ export default function Home() {
                   </div>
 
                   <div className="flex w-full gap-2 mt-auto">
-                    <button 
+                    <button
                       onClick={() => {
                         const settingsEl = document.getElementById('wp-settings-panel');
                         if (settingsEl) {
@@ -2021,11 +2539,10 @@ export default function Home() {
                           toast.info('Disconnected from WordPress.');
                         }
                       }}
-                      className={`w-full py-2.5 font-bold text-xs rounded-xl transition-all shadow-sm cursor-pointer border-none outline-none ${
-                        wpConnected 
-                          ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90' 
+                      className={`w-full py-2.5 font-bold text-xs rounded-xl transition-all shadow-sm cursor-pointer border-none outline-none ${wpConnected
+                          ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
                           : 'bg-primary text-primary-foreground hover:bg-primary/95 shadow-primary/10'
-                      }`}
+                        }`}
                     >
                       {wpConnected ? 'Disconnect Platform' : 'Connect WordPress'}
                     </button>
@@ -2061,94 +2578,7 @@ export default function Home() {
           </main>
         )}
 
-        {/* --- MODULE 10: TEAM --- */}
-        {activeTab === 'team' && (
-          <main className="flex-1 p-8 space-y-6 max-w-[1200px] mx-auto w-full">
-            <h2 className="text-2xl font-bold text-foreground">Team Management</h2>
-            <p className="text-sm text-muted-foreground">Manage workspace roles and team collaborations.</p>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-6">
-              {/* Member table */}
-              <div className="lg:col-span-2 bg-card border border-border rounded-xl card-elevation-2 overflow-hidden">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-muted/30 border-b border-border">
-                      <th className="px-6 py-3 text-xs font-bold text-muted-foreground uppercase">Member</th>
-                      <th className="px-6 py-3 text-xs font-bold text-muted-foreground uppercase">Role</th>
-                      <th className="px-6 py-3 text-xs font-bold text-muted-foreground uppercase">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/50 text-sm">
-                    {teamMembers.map((member, idx) => (
-                      <tr key={idx} className="hover:bg-muted/10">
-                        <td className="px-6 py-4">
-                          <p className="font-semibold text-foreground">{member.name}</p>
-                          <p className="text-xs text-muted-foreground">{member.email}</p>
-                        </td>
-                        <td className="px-6 py-4 text-xs font-medium text-muted-foreground">{member.role}</td>
-                        <td className="px-6 py-4">
-                          <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-bold ${member.status === 'Active' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
-                            }`}>
-                            {member.status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Invite Form */}
-              <div className="bg-card border border-border rounded-xl p-6 shadow-sm card-elevation-2 h-fit">
-                <h3 className="font-bold text-base mb-4 flex items-center gap-2">
-                  <UserCheck className="h-5 w-5 text-primary" /> Invite Colleague
-                </h3>
-                <form onSubmit={handleInviteMember} className="space-y-4">
-                  <div>
-                    <label className="text-[10px] font-bold text-muted-foreground uppercase">Full Name</label>
-                    <input
-                      type="text"
-                      required
-                      value={inviteName}
-                      onChange={e => setInviteName(e.target.value)}
-                      placeholder="e.g. Adv. Riya Sen"
-                      className="w-full mt-1.5 h-10 px-3 bg-muted border border-border rounded-lg text-sm text-foreground focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-bold text-muted-foreground uppercase">Email Address</label>
-                    <input
-                      type="email"
-                      required
-                      value={inviteEmail}
-                      onChange={e => setInviteEmail(e.target.value)}
-                      placeholder="riya@asmblog.ai"
-                      className="w-full mt-1.5 h-10 px-3 bg-muted border border-border rounded-lg text-sm text-foreground focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-bold text-muted-foreground uppercase">Workspace Role</label>
-                    <select
-                      value={inviteRole}
-                      onChange={e => setInviteRole(e.target.value)}
-                      className="w-full mt-1.5 h-10 px-3 bg-muted border border-border rounded-lg text-sm text-foreground focus:outline-none"
-                    >
-                      <option value="Editor">Editor</option>
-                      <option value="Viewer">Viewer</option>
-                      <option value="Legal Advisor">Legal Advisor</option>
-                    </select>
-                  </div>
-                  <button
-                    type="submit"
-                    className="w-full h-10 bg-primary text-primary-foreground font-bold text-sm rounded-lg hover:bg-primary/95 transition-colors"
-                  >
-                    Send Invitation
-                  </button>
-                </form>
-              </div>
-            </div>
-          </main>
-        )}
+        {/* Team Management page removed */}
 
         {/* --- MODULE 11: DEEP ANALYTICS --- */}
         {activeTab === 'analytics' && (() => {
@@ -2173,7 +2603,7 @@ export default function Home() {
                     <Calendar className="h-4 w-4 text-muted-foreground" />
                     <span>Last 30 Days</span>
                   </button>
-                  <button 
+                  <button
                     onClick={() => toast.success('Report generation started. We will notify you when it is ready for download.')}
                     className="px-4 py-2 text-xs font-semibold bg-primary text-primary-foreground rounded-xl hover:bg-primary/95 transition-all shadow-sm flex items-center gap-2 border-none outline-none cursor-pointer"
                   >
@@ -2311,7 +2741,7 @@ export default function Home() {
                             <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
                           </linearGradient>
                         </defs>
-                        
+
                         {/* Area Under Primary Curve */}
                         <path
                           d="M0,170 C150,130 250,180 350,110 C450,40 550,140 650,80 C750,20 850,90 1000,30 L1000,220 L0,220 Z"
@@ -2325,7 +2755,7 @@ export default function Home() {
                           strokeWidth="3"
                           strokeLinecap="round"
                         />
-                        
+
                         {/* Area Under Secondary Curve */}
                         <path
                           d="M0,190 C150,170 250,190 350,150 C450,110 550,160 650,120 C750,80 850,130 1000,90 L1000,220 L0,220 Z"
@@ -2342,7 +2772,7 @@ export default function Home() {
                         />
                       </svg>
                     </div>
-                    
+
                     {/* X-Axis labels */}
                     <div className="flex justify-between text-[10px] font-bold text-muted-foreground uppercase pt-4 border-t border-border/30 px-2 mt-2 z-10">
                       <span>Jun 1</span>
@@ -2609,7 +3039,7 @@ export default function Home() {
                   <div className="flex flex-col md:flex-row items-center justify-between w-full relative">
                     {/* Connecting line */}
                     <div className="hidden md:block absolute top-1/2 left-0 w-full h-0.5 bg-border -translate-y-1/2 z-0"></div>
-                    
+
                     {/* Funnel Step 1 */}
                     <div className="flex flex-col items-center bg-card z-10 px-4 md:px-0 w-full md:w-auto mb-6 md:mb-0">
                       <div className="w-14 h-14 rounded-full bg-muted flex items-center justify-center mb-3 border-4 border-card shadow-sm text-foreground">
@@ -2745,7 +3175,7 @@ export default function Home() {
                     </div>
                   </div>
                   <div className="w-full lg:w-1/3 text-center lg:text-right">
-                    <button 
+                    <button
                       onClick={() => toast.success('Executive white-label PDF generation started')}
                       className="w-full bg-primary text-primary-foreground rounded-xl h-11 font-bold text-xs hover:bg-primary/95 transition-all shadow-md shadow-primary/10 border-none cursor-pointer"
                     >
@@ -3000,7 +3430,7 @@ export default function Home() {
                         </div>
                       </div>
                     </div>
-                    <button 
+                    <button
                       onClick={() => toast.info('Loading complete team roster analytics...')}
                       className="w-full mt-6 py-2.5 rounded-xl border border-border text-foreground text-xs font-bold bg-card hover:bg-muted transition-colors cursor-pointer"
                     >
