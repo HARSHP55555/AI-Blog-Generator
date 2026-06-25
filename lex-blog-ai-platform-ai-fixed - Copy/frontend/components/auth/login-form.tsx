@@ -3,9 +3,12 @@
 import * as React from "react";
 import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { Input } from "@/components/auth/ui/input";
 import { Button } from "@/components/auth/ui/button";
 import { FormField } from "@/components/auth/form-field";
+// TEMP DEVELOPMENT AUTH — remove this import when the backend Login API is ready.
+import { tempLogin } from "@/lib/temp-auth";
 
 type Errors = Partial<Record<"email" | "password", string>>;
 
@@ -33,26 +36,31 @@ export function LoginForm() {
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     if (!validate()) return;
     setSubmitting(true);
+
+    // TEMP DEVELOPMENT AUTH
+    // Replace with backend authentication when the Login API is available.
+    // The original fetch("/api/auth/login") flow has been swapped for a
+    // hardcoded Super Admin check in @/lib/temp-auth. To restore the real
+    // flow: delete this block and re-instate the fetch call.
     try {
-      const response = await fetch("http://localhost:8000/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: values.email, password: values.password }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        setErrors({ email: data.detail || "Invalid email or password." });
+      // Brief delay so the loading state ("Signing In...") stays visible.
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      const ok = tempLogin(values.email, values.password);
+      if (!ok) {
+        const message = "Invalid email or password.";
+        setErrors({ email: message });
+        toast.error(message);
       } else {
-        localStorage.setItem("user", JSON.stringify(data.user));
+        toast.success("Signed in successfully.");
         window.location.href = "/";
       }
-    } catch (err) {
-      setErrors({ email: "Connection failed. Make sure the backend is running." });
     } finally {
       setSubmitting(false);
     }
+    // END TEMP DEVELOPMENT AUTH
   }
 
   return (
@@ -122,7 +130,7 @@ export function LoginForm() {
           type="button"
           className="text-sm font-semibold text-brand-600 transition-colors hover:text-brand-700"
         >
-          Forgot password?
+          Forgot Your Password?
         </button>
       </div>
 
@@ -130,7 +138,7 @@ export function LoginForm() {
         {submitting ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" />
-            Signing in…
+            Signing In...
           </>
         ) : (
           <>
