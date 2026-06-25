@@ -14,10 +14,11 @@ import logging
 from typing import Any, Dict, List, Optional
 
 import aiohttp
+from pathlib import Path
 from dotenv import load_dotenv
 
-env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
-load_dotenv(dotenv_path=env_path)
+ENV_PATH = Path(__file__).resolve().parent / ".env"
+load_dotenv(dotenv_path=ENV_PATH)
 logger = logging.getLogger(__name__)
 
 
