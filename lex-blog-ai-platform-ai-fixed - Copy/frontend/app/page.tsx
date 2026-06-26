@@ -6,7 +6,7 @@ import { WorkflowProgress } from '@/components/workflow-progress';
 import { BlogDisplay } from '@/components/blog-display';
 import { useBlogStore } from '@/lib/store';
 // TEMP DEVELOPMENT AUTH — remove these imports when the backend auth is ready.
-import { isAuthenticated, tempLogout } from '@/lib/temp-auth';
+import { isAuthenticated, tempLogout, getCurrentRole, canAccessTab, getLandingTab, type Role } from '@/lib/temp-auth';
 import { toast, Toaster } from 'sonner';
 import {
   LayoutDashboard,
@@ -54,7 +54,14 @@ import {
   GitBranch,
   Globe,
   ArrowUpRight,
-  LogOut
+  LogOut,
+  Mail,
+  Lock,
+  Phone,
+  User,
+  UserPlus,
+  UserX,
+  EyeOff
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -250,18 +257,44 @@ export default function Home() {
   // auth check completes. To remove: delete this block and the `authReady`
   // guard in the return below.
   const [authReady, setAuthReady] = useState(false);
+  // Current user's role drives all role-based UI on the Teams page.
+  // Backed by the temp auth shim now; later this comes from the login API
+  // response. Defaults to least-privilege "USER" until the check runs.
+  const [currentRole, setCurrentRole] = useState<Role>('USER');
   useEffect(() => {
     if (!isAuthenticated()) {
       window.location.href = '/auth';
       return;
     }
+    setCurrentRole(getCurrentRole());
+    // Default the invite-role dropdown to the only role this manager can
+    // assign (SUPER_ADMIN -> Admin, ADMIN -> User), so submitting without
+    // touching the dropdown still creates the correct role.
+    const role = getCurrentRole();
+    if (role === 'SUPER_ADMIN') setInviteRole('Admin');
+    else if (role === 'ADMIN') setInviteRole('User');
     setAuthReady(true);
   }, []);
   // END TEMP DEVELOPMENT AUTH
 
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'writer' | 'templates' | 'keywords' | 'blogs' | 'media' | 'integrations' | 'analytics' | 'settings'
+    'dashboard' | 'writer' | 'templates' | 'keywords' | 'blogs' | 'media' | 'integrations' | 'analytics' | 'settings' | 'team'
   >('dashboard');
+
+  // TEMP DEVELOPMENT AUTH — role-based route protection (Phase 4).
+  // Centralized guard: if the current role may not access the active tab
+  // (e.g. a USER on 'team', whether via sidebar, deep link, or restored
+  // state), redirect to the role's landing tab. Permission rules live in
+  // @/lib/temp-auth (canAccessTab/getLandingTab) so backend integration only
+  // swaps the auth provider. Runs after authReady so it never races the
+  // session check.
+  useEffect(() => {
+    if (!authReady) return;
+    if (!canAccessTab(currentRole, activeTab)) {
+      setActiveTab(getLandingTab(currentRole));
+    }
+  }, [authReady, currentRole, activeTab]);
+  // END TEMP DEVELOPMENT AUTH
 
   // GitHub Settings States
   const [githubToken, setGithubToken] = useState('');
@@ -748,14 +781,25 @@ export default function Home() {
   const [wpConnected, setWpConnected] = useState(false);
   const [bloggerConnected, setBloggerConnected] = useState(false);
 
-  // Invite Team State
+  // Team / Account Management State
   const [teamMembers, setTeamMembers] = useState([
     { name: 'John Doe', email: 'john@asmblog.ai', role: 'Owner', status: 'Active' },
     { name: 'Jane Smith', email: 'jane@asmblog.ai', role: 'Editor', status: 'Active' },
     { name: 'Abdul Mulla', email: 'abdul@asmblog.ai', role: 'Senior Editor', status: 'Active' }
   ]);
-  const [inviteName, setInviteName] = useState('');
-  const [inviteEmail, setInviteEmail] = useState('');
+  // Create Member form (closed user-management model — no email invites).
+  // `inviteRole` is intentionally retained: the RBAC layer (Phase 2) reads and
+  // sets it, so it stays as the form's Role field. Do not rename it.
+  const [createMember, setCreateMember] = useState({
+    firstName: '',
+    lastName: '',
+    designation: '',
+    email: '',
+    phone: '',
+    password: '',
+    confirmPassword: '',
+  });
+  const [showCreatePw, setShowCreatePw] = useState(false);
   const [inviteRole, setInviteRole] = useState('Editor');
   const [teamSearchQuery, setTeamSearchQuery] = useState('');
   const [teamRoleFilter, setTeamRoleFilter] = useState('All');
@@ -987,16 +1031,36 @@ export default function Home() {
     );
   };
 
-  // Invite member
-  const handleInviteMember = (e: React.FormEvent) => {
+  // Create a new workspace account (closed user-management model).
+  // TODO(backend): POST to the user-creation API once available; for now this
+  // adds the member to local state. Role comes from RBAC-scoped `inviteRole`.
+  const handleCreateMember = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteName.trim() || !inviteEmail.trim()) return;
+    const { firstName, lastName, email, password, confirmPassword } = createMember;
+    if (!firstName.trim() || !lastName.trim() || !email.trim()) return;
+    if (!password || password.length < 8) {
+      toast.error('Password must be at least 8 characters.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      toast.error('Passwords do not match.');
+      return;
+    }
+    const fullName = `${firstName.trim()} ${lastName.trim()}`;
     setTeamMembers(prev => [
       ...prev,
-      { name: inviteName, email: inviteEmail, role: inviteRole, status: 'Pending' }
+      { name: fullName, email: email.trim(), role: inviteRole, status: 'Active' }
     ]);
-    setInviteName('');
-    setInviteEmail('');
+    toast.success(`${inviteRole} account created for ${fullName}.`);
+    setCreateMember({
+      firstName: '',
+      lastName: '',
+      designation: '',
+      email: '',
+      phone: '',
+      password: '',
+      confirmPassword: '',
+    });
   };
 
   // Helper to count words
@@ -1233,6 +1297,10 @@ export default function Home() {
             <span>Integrations</span>
           </button>
 
+          {/* Team Management — role-gated nav item (hidden for USER).
+              Uses the same permission helper as the route guard so sidebar
+              and access rules can never drift apart. */}
+          {canAccessTab(currentRole, 'team') && (
           <button
             onClick={() => setActiveTab('team')}
             className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-all duration-150 ${activeTab === 'team'
@@ -1243,6 +1311,7 @@ export default function Home() {
             <Users className="h-5 w-5" />
             <span>Team Management</span>
           </button>
+          )}
 
           <button
             onClick={() => setActiveTab('analytics')}
@@ -2620,7 +2689,9 @@ export default function Home() {
         )}
 
         {/* --- MODULE 10: TEAM MANAGEMENT --- */}
-        {activeTab === 'team' && (() => {
+        {/* Route guard: only render for roles allowed the 'team' tab (USER is
+            redirected away by the tab-guard effect; this prevents any flash). */}
+        {activeTab === 'team' && canAccessTab(currentRole, 'team') && (() => {
           const filteredMembers = teamMembers.filter(m => {
             const matchesSearch = m.name.toLowerCase().includes(teamSearchQuery.toLowerCase()) || 
                                   m.email.toLowerCase().includes(teamSearchQuery.toLowerCase());
@@ -2630,8 +2701,20 @@ export default function Home() {
 
           const totalCount = teamMembers.length;
           const activeCount = teamMembers.filter(m => m.status === 'Active').length;
-          const pendingCount = teamMembers.filter(m => m.status === 'Pending').length;
+          const inactiveCount = teamMembers.filter(m => m.status !== 'Active').length;
           const rolesCount = new Set(teamMembers.map(m => m.role)).size;
+
+          // --- Role-based access (Phase 2) ---------------------------------
+          // Reusable, derived from the authenticated user's role (currentRole).
+          // canManageTeam: SUPER_ADMIN & ADMIN see management actions; USER is
+          //   read-only (no Invite button, no Actions column, no invite form).
+          // assignableRoles: the only role(s) each manager may create —
+          //   SUPER_ADMIN -> Admin, ADMIN -> User. Drives the role dropdown.
+          const canManageTeam = currentRole === 'SUPER_ADMIN' || currentRole === 'ADMIN';
+          const assignableRoles =
+            currentRole === 'SUPER_ADMIN' ? ['Admin'] :
+            currentRole === 'ADMIN' ? ['User'] :
+            [];
 
           return (
             <main className="flex-1 p-8 space-y-8 max-w-[1440px] mx-auto w-full">
@@ -2639,18 +2722,21 @@ export default function Home() {
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-border pb-6">
                 <div>
                   <h2 className="text-2xl font-bold text-foreground">Team Management</h2>
-                  <p className="text-sm text-muted-foreground mt-1">Workspace members, roles, and collaboration permissions.</p>
+                  <p className="text-sm text-muted-foreground mt-1">Manage workspace members, roles and permissions.</p>
                 </div>
-                <button 
-                  onClick={() => {
-                    const el = document.getElementById('invite-name-input');
-                    if (el) el.focus();
-                  }}
-                  className="h-10 px-4 bg-primary text-primary-foreground rounded-xl font-semibold text-sm flex items-center gap-2 hover:bg-primary/90 transition-colors shadow-md shadow-primary/10 shrink-0 cursor-pointer border-none"
-                >
-                  <Plus className="h-4 w-4" />
-                  <span>Invite Member</span>
-                </button>
+                {/* Add Member button — hidden for read-only USER role. */}
+                {canManageTeam && (
+                  <button
+                    onClick={() => {
+                      const el = document.getElementById('create-firstname-input');
+                      if (el) el.focus();
+                    }}
+                    className="h-10 px-4 bg-primary text-primary-foreground rounded-xl font-semibold text-sm flex items-center gap-2 hover:bg-primary/90 transition-colors shadow-md shadow-primary/10 shrink-0 cursor-pointer border-none"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>Add Member</span>
+                  </button>
+                )}
               </div>
 
               {/* KPI Cards */}
@@ -2677,11 +2763,11 @@ export default function Home() {
 
                 <div className="bg-card border border-border rounded-2xl p-5 shadow-sm flex items-center gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
                   <div className="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-600">
-                    <Bell className="h-6 w-6" />
+                    <UserX className="h-6 w-6" />
                   </div>
                   <div>
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Pending Invites</p>
-                    <p className="text-2xl font-bold text-foreground mt-1">{pendingCount}</p>
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Inactive Members</p>
+                    <p className="text-2xl font-bold text-foreground mt-1">{inactiveCount}</p>
                   </div>
                 </div>
 
@@ -2698,8 +2784,9 @@ export default function Home() {
 
               {/* Main Layout Grid */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-                {/* LEFT COLUMN: Members list and activity */}
-                <div className="lg:col-span-8 space-y-8">
+                {/* LEFT COLUMN: Members list and activity.
+                    Spans full width for USER (no management column beside it). */}
+                <div className={`${canManageTeam ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-8`}>
                   {/* Team Members Card */}
                   <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
                     <div className="p-6 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -2741,7 +2828,10 @@ export default function Home() {
                             <th className="py-3.5 px-6 text-xs font-bold text-muted-foreground uppercase tracking-wider">Role</th>
                             <th className="py-3.5 px-6 text-xs font-bold text-muted-foreground uppercase tracking-wider">Status</th>
                             <th className="py-3.5 px-6 text-xs font-bold text-muted-foreground uppercase tracking-wider">Last Active</th>
-                            <th className="py-3.5 px-6 text-xs font-bold text-muted-foreground uppercase tracking-wider text-right">Actions</th>
+                            {/* Actions column hidden entirely for read-only USER role. */}
+                            {canManageTeam && (
+                              <th className="py-3.5 px-6 text-xs font-bold text-muted-foreground uppercase tracking-wider text-right">Actions</th>
+                            )}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
@@ -2777,26 +2867,53 @@ export default function Home() {
                               <td className="py-4 px-6 text-xs text-muted-foreground">
                                 {m.status === 'Active' ? 'Just now' : 'Never'}
                               </td>
-                              <td className="py-4 px-6 text-right">
-                                {m.role !== 'Owner' && (
-                                  <button 
-                                    onClick={() => {
-                                      setTeamMembers(prev => prev.filter(member => member.email !== m.email));
-                                      toast.success(`${m.name} removed from workspace.`);
-                                    }}
-                                    className="p-1 hover:text-destructive text-muted-foreground transition-colors cursor-pointer border-none bg-transparent"
-                                    title="Remove Member"
-                                  >
-                                    <Trash2 className="h-4 w-4" />
-                                  </button>
-                                )}
-                              </td>
+                              {/* Actions cell only for managers (SUPER_ADMIN / ADMIN). */}
+                              {canManageTeam && (
+                                <td className="py-4 px-6 text-right">
+                                  {m.role !== 'Owner' && (
+                                    <button
+                                      onClick={() => {
+                                        setTeamMembers(prev => prev.filter(member => member.email !== m.email));
+                                        toast.success(`${m.name} removed from workspace.`);
+                                      }}
+                                      className="p-1 hover:text-destructive text-muted-foreground transition-colors cursor-pointer border-none bg-transparent"
+                                      title="Remove Member"
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </button>
+                                  )}
+                                </td>
+                              )}
                             </tr>
                           ))}
                           {filteredMembers.length === 0 && (
                             <tr>
-                              <td colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
-                                No workspace members found.
+                              <td colSpan={canManageTeam ? 5 : 4} className="py-14">
+                                <div className="flex flex-col items-center justify-center text-center gap-3">
+                                  <div className="w-14 h-14 rounded-2xl bg-muted/60 flex items-center justify-center text-muted-foreground">
+                                    <Users className="h-7 w-7" />
+                                  </div>
+                                  <div>
+                                    <p className="text-sm font-semibold text-foreground">No team members found.</p>
+                                    <p className="text-xs text-muted-foreground mt-1">
+                                      {canManageTeam
+                                        ? 'Create a workspace account to get started.'
+                                        : 'There are no members to display yet.'}
+                                    </p>
+                                  </div>
+                                  {canManageTeam && (
+                                    <button
+                                      onClick={() => {
+                                        const el = document.getElementById('create-firstname-input');
+                                        if (el) el.focus();
+                                      }}
+                                      className="mt-1 h-9 px-4 bg-primary text-primary-foreground rounded-xl font-semibold text-xs flex items-center gap-2 hover:bg-primary/90 transition-colors shadow-md shadow-primary/10 cursor-pointer border-none"
+                                    >
+                                      <Plus className="h-3.5 w-3.5" />
+                                      <span>Add Member</span>
+                                    </button>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           )}
@@ -2813,24 +2930,46 @@ export default function Home() {
                       <ul className="space-y-6 relative z-10">
                         <li className="flex gap-4">
                           <div className="w-6 h-6 rounded-full bg-primary/20 flex items-center justify-center shrink-0 border-2 border-card mt-0.5">
-                            <Plus className="h-3 w-3 text-primary" />
+                            <UserPlus className="h-3 w-3 text-primary" />
                           </div>
                           <div>
                             <p className="text-sm text-foreground">
-                              <strong>{firstName} {lastName}</strong> invited Riya Sen as <span className="text-primary font-semibold">Editor</span>.
+                              <strong>Super Admin</strong> created an <span className="text-primary font-semibold">Admin</span> account for Riya Sen.
                             </p>
                             <p className="text-[10px] text-muted-foreground mt-1">2 minutes ago</p>
                           </div>
                         </li>
                         <li className="flex gap-4">
                           <div className="w-6 h-6 rounded-full bg-green-500/20 flex items-center justify-center shrink-0 border-2 border-card mt-0.5">
-                            <CheckCircle2 className="h-3 w-3 text-green-500" />
+                            <UserPlus className="h-3 w-3 text-green-500" />
                           </div>
                           <div>
                             <p className="text-sm text-foreground">
-                              <strong>Jane Smith</strong> published a new blog post "AI Content Marketing Trends 2026".
+                              <strong>Jane Smith</strong> created a <span className="text-green-600 font-semibold">User</span> account for Abdul Mulla.
                             </p>
                             <p className="text-[10px] text-muted-foreground mt-1">15 minutes ago</p>
+                          </div>
+                        </li>
+                        <li className="flex gap-4">
+                          <div className="w-6 h-6 rounded-full bg-blue-500/20 flex items-center justify-center shrink-0 border-2 border-card mt-0.5">
+                            <Edit className="h-3 w-3 text-blue-500" />
+                          </div>
+                          <div>
+                            <p className="text-sm text-foreground">
+                              <strong>Jane Smith</strong> updated user information for John Doe.
+                            </p>
+                            <p className="text-[10px] text-muted-foreground mt-1">1 hour ago</p>
+                          </div>
+                        </li>
+                        <li className="flex gap-4">
+                          <div className="w-6 h-6 rounded-full bg-amber-500/20 flex items-center justify-center shrink-0 border-2 border-card mt-0.5">
+                            <UserX className="h-3 w-3 text-amber-600" />
+                          </div>
+                          <div>
+                            <p className="text-sm text-foreground">
+                              <strong>Super Admin</strong> deactivated the account for a former member.
+                            </p>
+                            <p className="text-[10px] text-muted-foreground mt-1">Yesterday</p>
                           </div>
                         </li>
                       </ul>
@@ -2838,100 +2977,151 @@ export default function Home() {
                   </div>
                 </div>
 
-                {/* RIGHT COLUMN: Invite form and roles */}
+                {/* RIGHT COLUMN: Create Member account form.
+                    Hidden entirely for read-only USER role. */}
+                {canManageTeam && (
                 <div className="lg:col-span-4 space-y-8">
-                  {/* Invite Member Form */}
+                  {/* Create Member Form (closed user-management model) */}
                   <div className="bg-card border border-border rounded-2xl p-6 shadow-sm">
-                    <div className="flex items-center gap-2 mb-5">
-                      <Plus className="h-5 w-5 text-primary" />
-                      <h3 className="text-lg font-bold text-foreground">Invite Colleague</h3>
+                    <div className="flex items-center gap-2 mb-1">
+                      <UserPlus className="h-5 w-5 text-primary" />
+                      <h3 className="text-lg font-bold text-foreground">Create Member</h3>
                     </div>
-                    <form onSubmit={handleInviteMember} className="space-y-4">
-                      <div>
-                        <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Full Name</label>
-                        <input 
-                          id="invite-name-input"
-                          value={inviteName}
-                          onChange={(e) => setInviteName(e.target.value)}
-                          className="w-full h-10 px-3 bg-background border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" 
-                          placeholder="e.g. Adv. Riya Sen" 
-                          type="text"
-                          required
-                        />
+                    <p className="text-xs text-muted-foreground mb-5">Create a new workspace account.</p>
+                    <form onSubmit={handleCreateMember} className="space-y-4">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">First Name</label>
+                          <input
+                            id="create-firstname-input"
+                            value={createMember.firstName}
+                            onChange={(e) => setCreateMember(s => ({ ...s, firstName: e.target.value }))}
+                            className="w-full h-10 px-3 bg-background border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                            placeholder="Riya"
+                            type="text"
+                            required
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Last Name</label>
+                          <input
+                            value={createMember.lastName}
+                            onChange={(e) => setCreateMember(s => ({ ...s, lastName: e.target.value }))}
+                            className="w-full h-10 px-3 bg-background border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                            placeholder="Sen"
+                            type="text"
+                            required
+                          />
+                        </div>
                       </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Designation</label>
+                        <div className="relative">
+                          <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
+                          <input
+                            value={createMember.designation}
+                            onChange={(e) => setCreateMember(s => ({ ...s, designation: e.target.value }))}
+                            className="w-full h-10 pl-9 pr-3 bg-background border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                            placeholder="e.g. Content Strategist"
+                            type="text"
+                          />
+                        </div>
+                      </div>
+
                       <div>
                         <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Email Address</label>
-                        <input 
-                          value={inviteEmail}
-                          onChange={(e) => setInviteEmail(e.target.value)}
-                          className="w-full h-10 px-3 bg-background border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" 
-                          placeholder="e.g. riya@asmblog.ai" 
-                          type="email"
-                          required
-                        />
+                        <div className="relative">
+                          <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
+                          <input
+                            value={createMember.email}
+                            onChange={(e) => setCreateMember(s => ({ ...s, email: e.target.value }))}
+                            className="w-full h-10 pl-9 pr-3 bg-background border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                            placeholder="riya@asmblog.ai"
+                            type="email"
+                            required
+                          />
+                        </div>
                       </div>
+
                       <div>
-                        <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Workspace Role</label>
-                        <select 
+                        <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Phone Number</label>
+                        <div className="relative">
+                          <Phone className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
+                          <input
+                            value={createMember.phone}
+                            onChange={(e) => setCreateMember(s => ({ ...s, phone: e.target.value }))}
+                            className="w-full h-10 pl-9 pr-3 bg-background border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                            placeholder="+91 90000 00000"
+                            type="tel"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Password</label>
+                        <div className="relative">
+                          <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
+                          <input
+                            value={createMember.password}
+                            onChange={(e) => setCreateMember(s => ({ ...s, password: e.target.value }))}
+                            className="w-full h-10 pl-9 pr-10 bg-background border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                            placeholder="Set a password"
+                            type={showCreatePw ? 'text' : 'password'}
+                            required
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowCreatePw(s => !s)}
+                            aria-label={showCreatePw ? 'Hide password' : 'Show password'}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground transition-colors cursor-pointer border-none bg-transparent"
+                          >
+                            {showCreatePw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Confirm Password</label>
+                        <div className="relative">
+                          <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
+                          <input
+                            value={createMember.confirmPassword}
+                            onChange={(e) => setCreateMember(s => ({ ...s, confirmPassword: e.target.value }))}
+                            className="w-full h-10 pl-9 pr-3 bg-background border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                            placeholder="Re-enter password"
+                            type={showCreatePw ? 'text' : 'password'}
+                            required
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Role</label>
+                        <select
                           value={inviteRole}
                           onChange={(e) => setInviteRole(e.target.value)}
                           className="w-full h-10 px-3 bg-background border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all cursor-pointer"
                         >
-                          <option value="Admin">Admin</option>
-                          <option value="Editor">Editor</option>
-                          <option value="Senior Editor">Senior Editor</option>
-                          <option value="Writer">Writer</option>
+                          {/* RBAC (Phase 2): options scoped to the current role —
+                              SUPER_ADMIN can only create Admin; ADMIN only User. */}
+                          {assignableRoles.map((r) => (
+                            <option key={r} value={r}>{r}</option>
+                          ))}
                         </select>
                       </div>
-                      <button 
+
+                      <button
                         type="submit"
-                        className="w-full h-10 mt-2 bg-primary text-primary-foreground rounded-xl font-bold hover:bg-primary/95 transition-all shadow-md shadow-primary/10 flex items-center justify-center cursor-pointer border-none"
+                        className="w-full h-10 mt-2 bg-primary text-primary-foreground rounded-xl font-bold hover:bg-primary/95 transition-all shadow-md shadow-primary/10 flex items-center justify-center gap-2 cursor-pointer border-none"
                       >
-                        Send Invitation
+                        <UserPlus className="h-4 w-4" />
+                        Create Account
                       </button>
                     </form>
                   </div>
-
-                  {/* Pending Invitations */}
-                  <div className="bg-card border border-border rounded-2xl p-6 shadow-sm">
-                    <div className="flex items-center justify-between mb-4">
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-lg font-bold text-foreground">Pending Invites</h3>
-                        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-muted text-xs font-bold text-muted-foreground">
-                          {teamMembers.filter(m => m.status === 'Pending').length}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="space-y-3">
-                      {teamMembers.filter(m => m.status === 'Pending').map((m, idx) => (
-                        <div key={idx} className="flex items-center justify-between p-3 rounded-xl border border-border bg-muted/20">
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-foreground truncate">{m.name}</p>
-                            <p className="text-xs text-muted-foreground truncate">{m.email}</p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-600">
-                              {m.role}
-                            </span>
-                            <button 
-                              onClick={() => {
-                                setTeamMembers(prev => prev.filter(member => member.email !== m.email));
-                                toast.success(`Invitation for ${m.name} cancelled.`);
-                              }}
-                              className="p-1 hover:text-destructive text-muted-foreground transition-colors cursor-pointer border-none bg-transparent"
-                              title="Cancel Invite"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                      {teamMembers.filter(m => m.status === 'Pending').length === 0 && (
-                        <p className="text-xs text-muted-foreground text-center py-2">No pending invitations.</p>
-                      )}
-                    </div>
-                  </div>
                 </div>
+                )}
               </div>
             </main>
           );
