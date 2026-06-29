@@ -1,0 +1,35 @@
+# Frontend ignores
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/.DS_Store
+frontend/.env*.local
+
+# Backend ignores
+backend/__pycache__/
+backend/*.pyc
+backend/.env
+backend/venv/
+backend/env/
+
+# Editor config files
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+dev-run.log
+
+# Local JSON database files
+backend/*.json
+
+# Root level ignores
+/venv/
+/node_modules/
+/.next/
+/.pytest_cache/
+/lex-blog-ai-platform-ai-fixed - Copy - 1/
+

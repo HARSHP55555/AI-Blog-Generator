@@ -1,0 +1,156 @@
+═══════════════════════════════════════════════════════════════════════════════
+                         LEXBLOG AI - QUICK START
+═══════════════════════════════════════════════════════════════════════════════
+
+⏱️  TIME TO RUNNING: 10-15 minutes
+
+STEP 1: GET API KEYS (5 minutes)
+────────────────────────────────────────────────────────────────────────────────
+1. Groq API (Free)
+   → Visit: https://console.groq.com/
+   → Sign up & create API key
+   → Copy your GROQ_API_KEY
+
+2. TextRazor API (Free tier: 500 requests/day)
+   → Visit: https://www.textrazor.com/
+   → Sign up & get API key
+   → Copy your TEXTRAZOR_API_KEY
+
+STEP 2: SETUP PROJECT (2 minutes)
+────────────────────────────────────────────────────────────────────────────────
+cd /vercel/share/v0-project
+chmod +x setup.sh
+./setup.sh
+
+STEP 3: CONFIGURE API KEYS (2 minutes)
+────────────────────────────────────────────────────────────────────────────────
+nano backend/.env
+
+Add your keys:
+    GROQ_API_KEY=your_key_here
+    TEXTRAZOR_API_KEY=your_key_here
+    FRONTEND_URL=http://localhost:3000
+
+Save and exit (Ctrl+X, Y, Enter)
+
+STEP 4: START BACKEND (Terminal 1)
+────────────────────────────────────────────────────────────────────────────────
+source venv/bin/activate
+cd backend
+python main.py
+
+Expected output:
+    INFO:     Uvicorn running on http://0.0.0.0:8000
+
+STEP 5: START FRONTEND (Terminal 2)
+────────────────────────────────────────────────────────────────────────────────
+pnpm dev
+
+Expected output:
+    ▲ Next.js 16.2.6
+    - Local:        http://localhost:3000
+
+STEP 6: OPEN IN BROWSER
+────────────────────────────────────────────────────────────────────────────────
+Open: http://localhost:3000
+
+You should see the LexBlog AI interface!
+
+STEP 7: GENERATE YOUR FIRST BLOG
+────────────────────────────────────────────────────────────────────────────────
+1. Enter topic: "The Future of Artificial Intelligence"
+2. Add keywords: "AI, future, technology" (optional)
+3. Target audience: "Tech enthusiasts" (optional)
+4. Writing tone: "Professional"
+5. Click "Generate Blog Post"
+6. Watch the 7-step workflow in real-time!
+
+Once complete, you can:
+   • Copy the blog to clipboard
+   • Download as Markdown file
+   • View metadata and statistics
+
+═══════════════════════════════════════════════════════════════════════════════
+
+📚 DOCUMENTATION
+────────────────────────────────────────────────────────────────────────────────
+README.md           - Full project documentation
+STARTUP_GUIDE.md    - Detailed setup guide
+TESTING.md          - Testing and troubleshooting
+DEPLOYMENT.md       - Production deployment guide
+PROJECT_SUMMARY.md  - Architecture and features
+
+🔧 TROUBLESHOOTING
+────────────────────────────────────────────────────────────────────────────────
+
+Problem: "WebSocket connection error"
+Solution: 
+  - Check backend is running on port 8000
+  - Check you see "Uvicorn running" message
+  - Try refreshing the browser
+
+Problem: "Invalid API Key"
+Solution:
+  - Double-check your API key in backend/.env
+  - Verify key is correct from dashboard
+  - Restart backend after updating .env
+
+Problem: "Failed to connect to backend"
+Solution:
+  - Restart backend: Ctrl+C, then python main.py again
+  - Check you're in backend directory
+  - Verify virtual environment is activated: source venv/bin/activate
+
+Problem: "Port 3000 already in use"
+Solution:
+  - Kill process: lsof -i :3000, then kill -9 <PID>
+  - Or use different port: pnpm dev -- -p 3001
+
+🎯 NEXT STEPS
+────────────────────────────────────────────────────────────────────────────────
+1. Customize the form in components/blog-form.tsx
+2. Add database integration (see DEPLOYMENT.md)
+3. Deploy to production (Vercel + Railway)
+4. Add your own branding and colors
+
+⚡ FEATURES
+────────────────────────────────────────────────────────────────────────────────
+✓ AI-powered blog generation
+✓ Real-time progress streaming
+✓ SEO optimization analysis
+✓ Grammar and style checking
+✓ Fact verification
+✓ Metadata generation
+✓ Copy and download functionality
+✓ Mobile-responsive design
+✓ TypeScript + React 19
+✓ FastAPI + CrewAI backend
+
+💡 QUICK COMMANDS
+────────────────────────────────────────────────────────────────────────────────
+# Build frontend
+pnpm build
+
+# Run linter
+pnpm lint
+
+# Check backend health
+curl http://localhost:8000/health
+
+# View FastAPI docs
+Open: http://localhost:8000/docs
+
+# Activate Python venv (if not active)
+source venv/bin/activate
+
+# Stop backend
+Ctrl+C in backend terminal
+
+# Stop frontend
+Ctrl+C in frontend terminal
+
+═══════════════════════════════════════════════════════════════════════════════
+
+Need help? Check the documentation files or verify your API keys are correct!
+
+Happy blogging! 🚀
