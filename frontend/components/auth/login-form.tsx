@@ -7,8 +7,7 @@ import { toast } from "sonner";
 import { Input } from "@/components/auth/ui/input";
 import { Button } from "@/components/auth/ui/button";
 import { FormField } from "@/components/auth/form-field";
-// TEMP DEVELOPMENT AUTH — remove this import when the backend Login API is ready.
-import { tempLogin } from "@/lib/temp-auth";
+
 
 type Errors = Partial<Record<"email" | "password", string>>;
 
@@ -40,27 +39,33 @@ export function LoginForm() {
     if (!validate()) return;
     setSubmitting(true);
 
-    // TEMP DEVELOPMENT AUTH
-    // Replace with backend authentication when the Login API is available.
-    // The original fetch("/api/auth/login") flow has been swapped for a
-    // hardcoded Super Admin check in @/lib/temp-auth. To restore the real
-    // flow: delete this block and re-instate the fetch call.
     try {
-      // Brief delay so the loading state ("Signing In...") stays visible.
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      const ok = tempLogin(values.email, values.password);
-      if (!ok) {
-        const message = "Invalid email or password.";
+      const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8000';
+      const res = await fetch(`${BACKEND_URL}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: values.email, password: values.password }),
+      });
+      
+      const data = await res.json();
+      
+      if (!res.ok || data.status !== "success") {
+        const message = data.detail || "Invalid email or password.";
         setErrors({ email: message });
         toast.error(message);
       } else {
         toast.success("Signed in successfully.");
-        window.location.href = "/";
+        if (typeof window !== "undefined") {
+          localStorage.setItem("user", JSON.stringify(data.user));
+          localStorage.setItem("auth_user", JSON.stringify({ authenticated: true, role: data.user.role, email: data.user.email }));
+          window.location.href = "/";
+        }
       }
+    } catch (err: any) {
+      toast.error("Failed to connect to server.");
     } finally {
       setSubmitting(false);
     }
-    // END TEMP DEVELOPMENT AUTH
   }
 
   return (

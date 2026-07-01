@@ -13,14 +13,14 @@ export function BlogForm({ prefill }: { prefill?: any }) {
   const { isGenerating } = useBlogStore();
 
   // Inputs
-  const [topic, setTopic] = useState('The Future of Artificial Intelligence: Complete Guide');
-  const [tags, setTags] = useState<string[]>(['AI', 'technology', 'future']);
+  const [topic, setTopic] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   const [keywordInput, setKeywordInput] = useState('');
-  const [targetAudience, setTargetAudience] = useState('Entrepreneurs, tech enthusiasts, and general readers');
+  const [targetAudience, setTargetAudience] = useState('');
   const [tone, setTone] = useState<'professional' | 'simple' | 'formal' | 'conversational'>('professional');
   const [jurisdiction, setJurisdiction] = useState('');
   const [wordCount, setWordCount] = useState(1500);
-  const [instructions, setInstructions] = useState('Include clear headings, subheadings, examples, key takeaways, and a detailed summary.');
+  const [instructions, setInstructions] = useState('');
 
   // Option states (Stitch cards)
   const [generateOutline, setGenerateOutline] = useState(true);

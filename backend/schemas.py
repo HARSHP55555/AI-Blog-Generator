@@ -26,12 +26,18 @@ class SaveBlogRequest(BaseModel):
     content: str | None = None
     user_id: str | None = None
     creation_params: dict | None = None
+    author_id: str | None = None
+    author_name: str | None = None
+    role: str | None = None
+    company: str | None = None
 
 class RegisterRequest(BaseModel):
     first_name: str
     last_name: str
     email: str
     password: str
+    company: str = ""
+    role: str = "USER"
 
 class LoginRequest(BaseModel):
     email: str
