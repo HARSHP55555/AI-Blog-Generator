@@ -268,11 +268,10 @@ export default function Home() {
     }
     setCurrentRole(getCurrentRole());
     // Default the invite-role dropdown to the only role this manager can
-    // assign (SUPER_ADMIN -> Admin, ADMIN -> User), so submitting without
-    // touching the dropdown still creates the correct role.
+    // assign.
     const role = getCurrentRole();
-    if (role === 'SUPER_ADMIN') setInviteRole('Admin');
-    else if (role === 'ADMIN') setInviteRole('User');
+    if (role === 'SUPER_ADMIN') setInviteRole('ADMIN');
+    else if (role === 'ADMIN') setInviteRole('USER');
     setAuthReady(true);
   }, []);
   // END TEMP DEVELOPMENT AUTH
@@ -782,11 +781,26 @@ export default function Home() {
   const [bloggerConnected, setBloggerConnected] = useState(false);
 
   // Team / Account Management State
-  const [teamMembers, setTeamMembers] = useState([
-    { name: 'John Doe', email: 'john@asmblog.ai', role: 'Owner', status: 'Active' },
-    { name: 'Jane Smith', email: 'jane@asmblog.ai', role: 'Editor', status: 'Active' },
-    { name: 'Abdul Mulla', email: 'abdul@asmblog.ai', role: 'Senior Editor', status: 'Active' }
-  ]);
+  const [teamMembers, setTeamMembers] = useState<any[]>([]);
+
+  const loadUsers = async () => {
+    try {
+      const role = getCurrentRole();
+      const res = await fetch(`${BACKEND_URL}/api/users?role=${role}`);
+      const data = await res.json();
+      if (data.status === 'success') {
+        const mapped = data.users.map((u: any) => ({
+          name: `${u.first_name} ${u.last_name}`,
+          email: u.email,
+          role: u.role,
+          status: 'Active'
+        }));
+        setTeamMembers(mapped);
+      }
+    } catch (e) {
+      console.error('Failed to load users', e);
+    }
+  };
   // Create Member form (closed user-management model — no email invites).
   // `inviteRole` is intentionally retained: the RBAC layer (Phase 2) reads and
   // sets it, so it stays as the form's Role field. Do not rename it.
@@ -892,6 +906,7 @@ export default function Home() {
     loadMedia();
     fetchGithubSettings();
     fetchProfileSettings();
+    loadUsers();
   }, []);
 
   // Refresh blogs list and stats when generation completes
@@ -1031,10 +1046,8 @@ export default function Home() {
     );
   };
 
-  // Create a new workspace account (closed user-management model).
-  // TODO(backend): POST to the user-creation API once available; for now this
-  // adds the member to local state. Role comes from RBAC-scoped `inviteRole`.
-  const handleCreateMember = (e: React.FormEvent) => {
+  // Create a new workspace account.
+  const handleCreateMember = async (e: React.FormEvent) => {
     e.preventDefault();
     const { firstName, lastName, email, password, confirmPassword } = createMember;
     if (!firstName.trim() || !lastName.trim() || !email.trim()) return;
@@ -1046,21 +1059,38 @@ export default function Home() {
       toast.error('Passwords do not match.');
       return;
     }
-    const fullName = `${firstName.trim()} ${lastName.trim()}`;
-    setTeamMembers(prev => [
-      ...prev,
-      { name: fullName, email: email.trim(), role: inviteRole, status: 'Active' }
-    ]);
-    toast.success(`${inviteRole} account created for ${fullName}.`);
-    setCreateMember({
-      firstName: '',
-      lastName: '',
-      designation: '',
-      email: '',
-      phone: '',
-      password: '',
-      confirmPassword: '',
-    });
+    
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          first_name: firstName.trim(),
+          last_name: lastName.trim(),
+          email: email.trim(),
+          password: password,
+          role: inviteRole
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.status === 'success') {
+        toast.success(`${inviteRole} account created for ${firstName}.`);
+        setCreateMember({
+          firstName: '',
+          lastName: '',
+          designation: '',
+          email: '',
+          phone: '',
+          password: '',
+          confirmPassword: '',
+        });
+        loadUsers();
+      } else {
+        toast.error(data.detail || 'Failed to create user');
+      }
+    } catch (e) {
+      toast.error('Network error during user creation.');
+    }
   };
 
   // Helper to count words
@@ -2712,8 +2742,8 @@ export default function Home() {
           //   SUPER_ADMIN -> Admin, ADMIN -> User. Drives the role dropdown.
           const canManageTeam = currentRole === 'SUPER_ADMIN' || currentRole === 'ADMIN';
           const assignableRoles =
-            currentRole === 'SUPER_ADMIN' ? ['Admin'] :
-            currentRole === 'ADMIN' ? ['User'] :
+            currentRole === 'SUPER_ADMIN' ? ['ADMIN', 'USER'] :
+            currentRole === 'ADMIN' ? ['USER'] :
             [];
 
           return (
@@ -2840,7 +2870,7 @@ export default function Home() {
                               <td className="py-4 px-6">
                                 <div className="flex items-center gap-3">
                                   <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center font-bold text-xs text-primary shrink-0 border border-primary/20">
-                                    {(m.name.split(' ').map(n => n[0]).join('')).toUpperCase()}
+                                    {(m.name.split(' ').map((n: string) => n[0]).join('')).toUpperCase()}
                                   </div>
                                   <div>
                                     <p className="text-sm font-semibold text-foreground">{m.name}</p>

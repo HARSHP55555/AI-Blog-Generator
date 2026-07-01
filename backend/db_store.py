@@ -453,3 +453,29 @@ def db_login_user(email: str, password_raw: str) -> dict | None:
                 "last_login": login_time
             }
     return None
+
+def db_logout_user(email: str):
+    email_clean = email.strip().lower()
+    logout_time = datetime.utcnow().isoformat()
+    
+    if db is not None:
+        try:
+            # Find the most recent login history record for this user without a logout time
+            # and set it to now
+            result = db.login_history.update_many(
+                {"email": email_clean, "logout_time": {"$exists": False}}, 
+                {"$set": {"logout_time": logout_time}}
+            )
+        except Exception as e:
+            print(f"MongoDB logout failed: {e}. Falling back to local files.")
+            
+    # Local Fallback
+    local_history = _read_json(LOGIN_HISTORY_FILE, [])
+    updated = False
+    for record in reversed(local_history):
+        if record.get("email") == email_clean and not record.get("logout_time"):
+            record["logout_time"] = logout_time
+            updated = True
+            break
+    if updated:
+        _write_json(LOGIN_HISTORY_FILE, local_history)

@@ -13,7 +13,7 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from routes import auth, blogs, dashboard, media, settings, gemini
+from routes import auth, blogs, dashboard, media, settings, gemini, users
 
 
 logging.basicConfig(level=logging.INFO)
@@ -35,6 +35,7 @@ app.add_middleware(
 
 # Register Modulated Routers
 app.include_router(auth.router)
+app.include_router(users.router)
 app.include_router(blogs.router)
 app.include_router(dashboard.router)
 app.include_router(media.router)
